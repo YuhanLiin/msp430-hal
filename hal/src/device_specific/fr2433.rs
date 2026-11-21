@@ -66,14 +66,16 @@ pub mod gpio {
 mod adc {
     use crate::{adc::*, gpio::*};
 
-    impl_adc_channel_pin!(P1, Pin0, AdcMode => 0);
-    impl_adc_channel_pin!(P1, Pin1, AdcMode => 1);
-    impl_adc_channel_pin!(P1, Pin2, AdcMode => 2);
-    impl_adc_channel_pin!(P1, Pin3, AdcMode => 3);
-    impl_adc_channel_pin!(P1, Pin4, AdcMode => 4);
-    impl_adc_channel_pin!(P1, Pin5, AdcMode => 5);
-    impl_adc_channel_pin!(P1, Pin6, AdcMode => 6);
-    impl_adc_channel_pin!(P1, Pin7, AdcMode => 7);
+    // Inputs A0 to A7 on P1.0 to P1.7 are ADCINCHx = 0 to 7, each selected with ADCPCTLx = 1.
+    // A8 and A9 have no pin (SLASE59F Table 6-15, p. 53).
+    impl_adc_channel_pin!(P1, Pin0, AdcMode => 0); // A0/Veref+: ADCPCTL0 = 1
+    impl_adc_channel_pin!(P1, Pin1, AdcMode => 1); // A1: ADCPCTL1 = 1
+    impl_adc_channel_pin!(P1, Pin2, AdcMode => 2); // A2/Veref-: ADCPCTL2 = 1
+    impl_adc_channel_pin!(P1, Pin3, AdcMode => 3); // A3: ADCPCTL3 = 1
+    impl_adc_channel_pin!(P1, Pin4, AdcMode => 4); // A4/VREF+: ADCPCTL4 = 1
+    impl_adc_channel_pin!(P1, Pin5, AdcMode => 5); // A5: ADCPCTL5 = 1
+    impl_adc_channel_pin!(P1, Pin6, AdcMode => 6); // A6: ADCPCTL6 = 1
+    impl_adc_channel_pin!(P1, Pin7, AdcMode => 7); // A7: ADCPCTL7 = 1
 }
 
 /* Backup Memory */
