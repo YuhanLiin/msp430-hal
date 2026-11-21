@@ -1,7 +1,8 @@
-// Functionality common to both TimerA and TimerB
+// Shared Timer_A and Timer_B register access. See SLAU445I §§13.3 and 14.3 for the register maps.
 
 use super::Steal;
 
+// TASSEL/TBSSEL values
 pub enum Tbssel {
     Tbxclk,
     Aclk,
@@ -9,7 +10,7 @@ pub enum Tbssel {
     Inclk,
 }
 
-/// Timer clock divider
+/// Timer clock divider (ID).
 pub enum TimerDiv {
     /// No division
     _1,
@@ -21,7 +22,7 @@ pub enum TimerDiv {
     _8,
 }
 
-/// Timer expansion clock divider, applied on top of the normal clock divider
+/// Timer expansion clock divider (TAIDEX/TBIDEX), applied after the normal divider.
 pub enum TimerExDiv {
     /// No division
     _1,
@@ -41,6 +42,7 @@ pub enum TimerExDiv {
     _8,
 }
 
+// OUTMOD values
 pub enum Outmod {
     Out,
     Set,
@@ -52,6 +54,7 @@ pub enum Outmod {
     ResetSet,
 }
 
+// CM values
 pub enum Cm {
     NoCap,
     RisingEdge,
@@ -59,6 +62,7 @@ pub enum Cm {
     BothEdges,
 }
 
+// CCIS values
 pub enum Ccis {
     InputA,
     InputB,
@@ -67,7 +71,7 @@ pub enum Ccis {
 }
 
 pub trait TimerBase: Steal {
-    /// Reset timer countdown
+    /// Reset the counter, divider, and count direction.
     fn reset(&self);
 
     /// Set to upmode, reset timer, and clear interrupts
@@ -83,20 +87,20 @@ pub trait TimerBase: Steal {
     /// Pass `0` when no additional bits are needed.
     fn config_clock(&self, tbssel: Tbssel, div: TimerDiv, other: u16);
 
-    /// Check if timer is stopped
+    /// Check if the timer is stopped.
     fn is_stopped(&self) -> bool;
 
-    /// Stop timer
+    /// Stop the timer.
     fn stop(&self);
 
-    /// Resume a *stopped* timer. Assumes the previous mode was 'stop'.
-    /// Atomic, fast.
+    /// Resume a stopped timer with an atomic write to MC.
     fn resume(&self, mode: RunningMode);
 
-    /// Change a timer's mode. Non-atomic, slower.
+    /// Change the timer mode with a read-modify-write. Stop the timer first when switching modes
+    /// (SLAU445I §§13.2.3 and 14.2.3).
     fn change_mode(&self, mode: Mode);
 
-    /// Set expansion register clock divider settings
+    /// Set the expansion clock divider.
     fn set_tbidex(&self, tbidex: TimerExDiv);
 
     fn tbifg_rd(&self) -> bool;
@@ -105,12 +109,14 @@ pub trait TimerBase: Steal {
     fn tbie_set(&self);
     fn tbie_clr(&self);
 
+    // Reading TAxIV/TBxIV clears the highest-priority pending flag.
     fn tbxiv_rd(&self) -> u16;
 
     /// Get the current timer value.
     fn get_tbxr(&self) -> u16;
 }
 
+// MC values
 #[derive(Copy, Clone, PartialEq, Eq)]
 #[repr(u8)]
 pub enum RunningMode {
@@ -126,6 +132,7 @@ pub enum Mode {
     UpDown = 0b11,
 }
 
+// Accessors for one capture/compare block.
 pub trait CCRn<C>: Steal {
     fn set_ccrn(&self, count: u16);
     fn get_ccrn(&self) -> u16;
@@ -206,6 +213,7 @@ macro_rules! ccrn_impl {
 
             #[inline(always)]
             fn config_cap_mode(&self, cm: Cm, ccis: Ccis) {
+                // Synchronize capture with the timer clock as TI recommends (SLAU445I §§13.2.4.1 and 14.2.4.1).
                 self.$tbxcctln().write(|w| unsafe { w
                     .cap().set_bit()
                     .scs().set_bit()

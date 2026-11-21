@@ -2,7 +2,7 @@
 //!
 //! Configures the board's TimerB peripherals into periodic countdown timers. Each peripheral
 //! consists of a main timer and multiple "sub-timers". Sub-timers have their own thresholds and
-//! interrupts but share their countdowns with their main timer.
+//! interrupts but share their countdowns with their main timer: they are its capture/compare blocks.
 //!
 //! This module also contains traits used by other HAL modules that depend on TimerB, such as
 //! `Capture` and `Pwm`.
@@ -48,11 +48,12 @@ pub type NoTbxclkPin = Infallible;
 // Traits effectively sealed by CCRn
 /// A timer with two capture/compare registers: TA2 and TA3 on the MSP430FR2433.
 pub trait CapCmpTimer2<M: PinMap = DefaultMapping>: TimerPeriph<M> + CapCmp<CCR1> {}
-/// Trait indicating that the peripheral has 3 capture compare registers
+/// A timer with three capture/compare registers: TB0–TB2 on the MSP430FR2x5x, TA0–TA3 on
+/// the MSP430FR247x, or TA0 and TA1 on the MSP430FR2433 and MSP430FR25x2.
 pub trait CapCmpTimer3<M: PinMap = DefaultMapping>:
     TimerPeriph<M> + CapCmp<CCR1> + CapCmp<CCR2>
 {}
-/// Trait indicating that the peripheral has 7 capture compare registers
+/// A timer with seven capture/compare registers: TB3 on the MSP430FR2x5x or TB0 on the MSP430FR247x.
 pub trait CapCmpTimer7<M: PinMap = DefaultMapping>:
     TimerPeriph<M>
     + CapCmp<CCR1>
@@ -240,19 +241,19 @@ where
         }
     }
 
-    /// Configure timer clock source to ACLK
+    /// Use ACLK as the timer clock.
     #[inline]
     pub fn aclk(_aclk: &Aclk) -> Self { Self::with_clock(Tbssel::Aclk) }
 
-    /// Configure timer clock source to SMCLK
+    /// Use SMCLK as the timer clock.
     #[inline]
     pub fn smclk(_smclk: &Smclk) -> Self { Self::with_clock(Tbssel::Smclk) }
 
-    /// Configure timer clock source to TBCLK
+    /// Use the timer's external clock pin.
     #[inline]
     pub fn tbclk(_pin: T::Tbxclk) -> Self { Self::with_clock(Tbssel::Tbxclk) }
 
-    /// Configure the normal clock divider and expansion clock divider settings
+    /// Configure the clock divider and expansion divider.
     #[inline]
     pub fn clk_div(self, div: TimerDiv, ex_div: TimerExDiv) -> Self {
         TimerConfig { div, ex_div, ..self }
@@ -261,6 +262,8 @@ where
     #[inline]
     pub(crate) fn write_regs(self, timer: &T) {
         T::configure_pin_mapping();
+        // Starting the timer resets the divider again, as required after a change to the
+        // expansion divider (SLAU445I §§13.3.6 and 14.3.6).
         timer.reset();
         timer.set_tbidex(self.ex_div);
         // One write of TBxCTL, with CNTL and TBCLGRP from the Timer_B settings
@@ -369,6 +372,8 @@ where
 }
 
 /// Main timer and sub-timers for timer peripherals with 3 capture-compare registers
+///
+/// See [`CapCmpTimer3`] for supported timers.
 pub struct TimerParts3<T, M = DefaultMapping>
 where
     T: CapCmpTimer3<M>,
@@ -378,9 +383,9 @@ where
     pub timer: Timer<T, M>,
     /// Timer interrupt vector
     pub tbxiv: TBxIV<T>,
-    /// Sub-timer 1 (derived from CCR1 register)
+    /// Sub-timer 1 (CCR1)
     pub subtimer1: SubTimer<T, CCR1>,
-    /// Sub-timer 2 (derived from CCR2 register)
+    /// Sub-timer 2 (CCR2)
     pub subtimer2: SubTimer<T, CCR2>,
 }
 
@@ -403,6 +408,8 @@ where
 }
 
 /// Main timer and sub-timers for timer peripherals with 7 capture-compare registers
+///
+/// See [`CapCmpTimer7`] for supported timers.
 pub struct TimerParts7<T, M = DefaultMapping>
 where
     T: CapCmpTimer7<M>,
@@ -412,17 +419,17 @@ where
     pub timer: Timer<T, M>,
     /// Timer interrupt vector
     pub tbxiv: TBxIV<T>,
-    /// Sub-timer 1 (derived from CCR1 register)
+    /// Sub-timer 1 (CCR1)
     pub subtimer1: SubTimer<T, CCR1>,
-    /// Sub-timer 2 (derived from CCR2 register)
+    /// Sub-timer 2 (CCR2)
     pub subtimer2: SubTimer<T, CCR2>,
-    /// Sub-timer 3 (derived from CCR3 register)
+    /// Sub-timer 3 (CCR3)
     pub subtimer3: SubTimer<T, CCR3>,
-    /// Sub-timer 4 (derived from CCR4 register)
+    /// Sub-timer 4 (CCR4)
     pub subtimer4: SubTimer<T, CCR4>,
-    /// Sub-timer 5 (derived from CCR5 register)
+    /// Sub-timer 5 (CCR5)
     pub subtimer5: SubTimer<T, CCR5>,
-    /// Sub-timer 6 (derived from CCR6 register)
+    /// Sub-timer 6 (CCR6)
     pub subtimer6: SubTimer<T, CCR6>,
 }
 
@@ -466,15 +473,14 @@ where
 
 /// Sub-timer associated with a main timer
 ///
-/// Each sub-timer has its own interrupt mechanism and threshold, but shares its countdown value
-/// with its main timer.
+/// Each sub-timer has its own interrupt and threshold but shares the main timer's counter.
 pub struct SubTimer<T: CapCmp<C>, C>(PhantomData<T>, PhantomData<C>);
 
 impl<T: CapCmp<C>, C> SubTimer<T, C> {
     fn new() -> Self { Self(PhantomData, PhantomData) }
 }
 
-/// Indicates which sub/main timer caused the interrupt to fire
+/// Interrupt source reported by TAxIV/TBxIV. CCR0 has a separate interrupt vector.
 pub enum TimerVector {
     /// No pending interrupt
     NoInterrupt,
@@ -496,6 +502,7 @@ pub enum TimerVector {
 
 #[inline]
 pub(crate) fn read_tbxiv<T: TimerBase>(timer: &T) -> TimerVector {
+    // These are the only valid vector values (SLAU445I Tables 13-8 and 14-10).
     match timer.tbxiv_rd() {
         0 => TimerVector::NoInterrupt,
         2 => TimerVector::SubTimer1,
@@ -509,12 +516,12 @@ pub(crate) fn read_tbxiv<T: TimerBase>(timer: &T) -> TimerVector {
     }
 }
 
-/// Interrupt vector register for determining which timer caused an ISR
+/// Interrupt vector register (TAxIV/TBxIV).
 pub struct TBxIV<T>(PhantomData<T>);
 
 impl<T: TimerBase> TBxIV<T> {
     #[inline]
-    /// Read the timer interrupt vector. Automatically resets corresponding interrupt flag.
+    /// Read the highest-priority pending interrupt and clear its flag.
     pub fn interrupt_vector(&mut self) -> TimerVector {
         let timer = unsafe { T::steal() };
         read_tbxiv(&timer)
@@ -526,14 +533,14 @@ where
     T: TimerPeriph<M>,
     M: PinMap,
 {
-    /// Enable timer countdown expiration interrupts
+    /// Enable timer countdown expiration interrupts.
     #[inline(always)]
     pub fn enable_interrupts(&mut self) {
         let timer = unsafe { T::steal() };
         timer.tbie_set();
     }
 
-    /// Disable timer countdown expiration interrupts
+    /// Disable timer countdown expiration interrupts.
     #[inline(always)]
     pub fn disable_interrupts(&mut self) {
         let timer = unsafe { T::steal() };
@@ -541,7 +548,7 @@ where
     }
 
     #[inline]
-    /// Clears the timer, sets the count, and starts the timer in upcounting mode.
+    /// Clear the timer, set the count, and start in up mode.
     pub fn start(&mut self, count: u16) {
         let timer = unsafe { T::steal() };
         timer.stop();
@@ -576,7 +583,7 @@ where
     }
 
     #[inline]
-    /// Pause the timer at the current value
+    /// Pause the timer at its current count.
     pub fn pause(&mut self) {
         let timer = unsafe { T::steal() };
         timer.stop();
@@ -614,7 +621,7 @@ impl<T: CapCmp<C>, C> SubTimer<T, C> {
     }
 
     #[inline]
-    /// Wait for the sub-timer to fire
+    /// Wait for the sub-timer to fire and clear its pending flag.
     pub fn wait(&mut self) -> nb::Result<(), Infallible> {
         let timer = unsafe { T::steal() };
         if timer.ccifg_rd() {
@@ -626,14 +633,14 @@ impl<T: CapCmp<C>, C> SubTimer<T, C> {
     }
 
     #[inline(always)]
-    /// Enable the sub-timer interrupts
+    /// Enable the sub-timer interrupts.
     pub fn enable_interrupts(&mut self) {
         let timer = unsafe { T::steal() };
         timer.ccie_set();
     }
 
     #[inline(always)]
-    /// Disable the sub-timer interrupts
+    /// Disable the sub-timer interrupts.
     pub fn disable_interrupts(&mut self) {
         let timer = unsafe { T::steal() };
         timer.ccie_clr();

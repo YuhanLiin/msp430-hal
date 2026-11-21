@@ -807,6 +807,7 @@ mod timer {
     impl CapCmpTimer3 for Tb1 {}
 
     impl TimerPeriph for Tb2 {
+        // TB2CLK is P5.2 (SLASEC4D Table 6-67), not P2.7 as listed in Table 6-18.
         type Tbxclk = Pin<P5, Pin2, Alternate1<Input<Floating>>>;
     }
     impl CapCmpTimer3 for Tb2 {}
