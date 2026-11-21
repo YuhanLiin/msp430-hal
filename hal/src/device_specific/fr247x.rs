@@ -1057,4 +1057,9 @@ mod timer {
     impl CascadedTimer for Ta3 {
         type Source = Ta2;
     }
+
+    // Follow SLASEO7C Table 9-17: TB0TRGSEL = 0 selects eCOMP0, 1 selects TB0TRG.
+    // Figure 9-3 shows those inputs reversed.
+    high_impedance_timer_impl!(Tb0, tb0trgsel);
+    impl<PULL> HighImpedancePin<Tb0> for Pin<P3, Pin5, Alternate2<Input<PULL>>> {}
 }

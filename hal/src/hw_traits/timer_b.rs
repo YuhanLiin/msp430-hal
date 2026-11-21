@@ -3,11 +3,13 @@ pub use crate::hw_traits::timer_base::*;
 use crate::timer::{CompareLatchGroups, CounterLength};
 
 /// The settings of a `TimerConfig` that only a Timer_B has. A Timer_A's config keeps the defaults, which
-/// write no TAxCTL bits.
+/// write nothing: no TAxCTL bits and no TBxTRGSEL.
 #[derive(Default, Clone, Copy)]
 pub struct TimerBSettings {
     pub counter_length: CounterLength,
     pub compare_latch_groups: CompareLatchGroups,
+    /// The timer's TBxTRGSEL setter and whether to select the external pin.
+    pub trgsel: Option<(fn(bool), bool)>,
 }
 
 impl TimerBSettings {
@@ -18,6 +20,13 @@ impl TimerBSettings {
         const TBCLGRP_OFFSET: u16 = 13;
         const CNTL_OFFSET: u16 = 11;
         (self.compare_latch_groups as u16) << TBCLGRP_OFFSET | (self.counter_length as u16) << CNTL_OFFSET
+    }
+
+    #[inline]
+    pub fn write_other_regs(&self) {
+        if let Some((set_trgsel, external)) = self.trgsel {
+            set_trgsel(external);
+        }
     }
 }
 

@@ -821,4 +821,15 @@ mod timer {
     impl CascadedTimer for Tb1 {
         type Source = Tb0;
     }
+
+    // The PAC doesn't name the TBxTRGSEL fields, so use the SYSCFG2 bit numbers
+    // from SLAU445I Table 1-26.
+    high_impedance_timer_impl!(Tb0, bit 15);
+    high_impedance_timer_impl!(Tb1, bit 14);
+    high_impedance_timer_impl!(Tb2, bit 13);
+    high_impedance_timer_impl!(Tb3, bit 12);
+    // TB3 has no external trigger pin (SLASEC4D Table 6-20).
+    impl<PULL> HighImpedancePin<Tb0> for Pin<P1, Pin2, Alternate2<Input<PULL>>> {}
+    impl<PULL> HighImpedancePin<Tb1> for Pin<P2, Pin3, Alternate1<Input<PULL>>> {}
+    impl<PULL> HighImpedancePin<Tb2> for Pin<P5, Pin3, Alternate1<Input<PULL>>> {}
 }

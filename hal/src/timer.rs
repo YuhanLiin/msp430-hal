@@ -6,6 +6,12 @@
 //!
 //! This module also contains traits used by other HAL modules that depend on TimerB, such as
 //! `Capture` and `Pwm`.
+//!
+//! # Timer_B outputs and the comparators
+//!
+//! After reset, a high eCOMP output switches the associated Timer_B outputs to high impedance,
+//! even if the comparator is being used for something else.
+//! [`TimerConfig::high_impedance_trigger`] can select the TBxTRG pin instead or disable the trigger.
 
 use crate::clock::{Aclk, Smclk};
 use crate::hw_traits::timer_b::TimerBSettings;
@@ -95,6 +101,66 @@ pub enum CompareLatchGroups {
     /// TBxCL0 to TBxCL6 all together, controlled by TBxCCR1.
     All = 3,
 }
+
+/// The signal that switches all outputs of a Timer_B to high impedance.
+pub enum HighImpedanceTrigger<'a, T> {
+    /// A high comparator output (the reset default): eCOMP0 for TB0 and TB1, eCOMP1 for TB2 and TB3
+    /// (SLASEC4D Table 6-20; SLASEO7C Table 9-17).
+    Comparator,
+    /// A high input on TBxTRG while it is configured for the trigger function.
+    /// TB3 on the MSP430FR2x5x has no trigger pin.
+    Pin(&'a dyn HighImpedancePin<T>),
+    /// Nothing switches the outputs to high impedance.
+    None,
+}
+
+/// Marker trait for the TBxTRG pin of a Timer_B in its trigger function, see [`HighImpedanceTrigger::Pin`]
+///
+/// On the MSP430FR2x5x, TB0TRG, TB1TRG, and TB2TRG are P1.2, P2.3, and P5.3. On the MSP430FR247x,
+/// TB0TRG is P3.5.
+pub trait HighImpedancePin<T> {}
+
+/// Trait indicating a Timer_B whose outputs can be switched to high impedance, see
+/// [`TimerConfig::high_impedance_trigger`]: TB0 to TB3 on the MSP430FR2x5x and TB0 on the MSP430FR247x.
+pub trait HighImpedanceTimer: TimerB {
+    #[doc(hidden)]
+    /// Set TBxTRGSEL for the external pin; clear it for the comparator.
+    fn set_trgsel(external: bool);
+}
+
+/// Implement [`HighImpedanceTimer`] using the timer's trigger select bit in SYSCFG2.
+#[cfg(feature = "timer_b")]
+macro_rules! high_impedance_timer_impl {
+    ($timer:ty, $trgsel:ident) => {
+        impl $crate::timer::HighImpedanceTimer for $timer {
+            #[inline(always)]
+            fn set_trgsel(external: bool) {
+                let sys = unsafe { &*$crate::_pac::Sys::ptr() };
+                if external {
+                    unsafe { sys.syscfg2().set_bits(|w| w.$trgsel().set_bit()) };
+                } else {
+                    unsafe { sys.syscfg2().clear_bits(|w| w.$trgsel().clear_bit()) };
+                }
+            }
+        }
+    };
+    // The TBxTRGSEL bit by its number in SYSCFG2, for a PAC that doesn't name it
+    ($timer:ty, bit $bit:literal) => {
+        impl $crate::timer::HighImpedanceTimer for $timer {
+            #[inline(always)]
+            fn set_trgsel(external: bool) {
+                let sys = unsafe { &*$crate::_pac::Sys::ptr() };
+                if external {
+                    unsafe { sys.syscfg2().set_bits(|w| w.bits(1 << $bit)) };
+                } else {
+                    unsafe { sys.syscfg2().clear_bits(|w| w.bits(!(1 << $bit))) };
+                }
+            }
+        }
+    };
+}
+#[cfg(feature = "timer_b")]
+pub(crate) use high_impedance_timer_impl;
 
 // Traits effectively sealed by TimerBase
 /// Trait indicating that the timer can be clocked from VLOCLK, see [`TimerConfig::vloclk`]
@@ -199,6 +265,7 @@ where
         timer.set_tbidex(self.ex_div);
         // One write of TBxCTL, with CNTL and TBCLGRP from the Timer_B settings
         timer.config_clock(self.sel, self.div, self.timer_b_settings.ctl_bits());
+        self.timer_b_settings.write_other_regs();
     }
 }
 
@@ -224,6 +291,22 @@ where
     #[inline]
     pub fn compare_latch_groups(mut self, groups: CompareLatchGroups) -> Self {
         self.timer_b_settings.compare_latch_groups = groups;
+        self
+    }
+}
+
+impl<T, M> TimerConfig<T, M>
+where
+    T: TimerPeriph<M> + HighImpedanceTimer,
+    M: PinMap,
+{
+    /// Select what switches all outputs of this Timer_B to high impedance, see [`HighImpedanceTrigger`].
+    #[inline]
+    pub fn high_impedance_trigger(mut self, trigger: HighImpedanceTrigger<T>) -> Self {
+        // Selecting the external source without configuring the pin's trigger function disables
+        // the trigger (SLAU445I §14.2.5).
+        let external = !matches!(trigger, HighImpedanceTrigger::Comparator);
+        self.timer_b_settings.trgsel = Some((T::set_trgsel, external));
         self
     }
 }
