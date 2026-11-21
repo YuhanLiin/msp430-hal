@@ -77,6 +77,25 @@ pub enum CounterLength {
     _8Bit = 3,
 }
 
+/// Which Timer_B compare latches load together (TBCLGRP; SLAU445I Table 14-3).
+///
+/// The guide documents the groups for seven-register timers. On TB0–TB2 of the MSP430FR2x5x,
+/// `Pairs` groups TBxCL1 and TBxCL2; the guide doesn't specify how `Triples` or `All` behave there.
+#[derive(Default, Copy, Clone, PartialEq, Eq, Debug)]
+pub enum CompareLatchGroups {
+    /// Each compare latch loads independently (the reset default).
+    #[default]
+    Independent = 0,
+    /// TBxCL1 + TBxCL2, TBxCL3 + TBxCL4 and TBxCL5 + TBxCL6, controlled by TBxCCR1, TBxCCR3 and TBxCCR5;
+    /// TBxCL0 on its own.
+    Pairs = 1,
+    /// TBxCL1 + TBxCL2 + TBxCL3 and TBxCL4 + TBxCL5 + TBxCL6, controlled by TBxCCR1 and TBxCCR4; TBxCL0 on its
+    /// own.
+    Triples = 2,
+    /// TBxCL0 to TBxCL6 all together, controlled by TBxCCR1.
+    All = 3,
+}
+
 // Traits effectively sealed by TimerBase
 /// Trait indicating that the timer can be clocked from VLOCLK, see [`TimerConfig::vloclk`]
 ///
@@ -178,7 +197,7 @@ where
         T::configure_pin_mapping();
         timer.reset();
         timer.set_tbidex(self.ex_div);
-        // One write of TBxCTL, with CNTL from the Timer_B settings
+        // One write of TBxCTL, with CNTL and TBCLGRP from the Timer_B settings
         timer.config_clock(self.sel, self.div, self.timer_b_settings.ctl_bits());
     }
 }
@@ -192,6 +211,19 @@ where
     #[inline]
     pub fn counter_length(mut self, length: CounterLength) -> Self {
         self.timer_b_settings.counter_length = length;
+        self
+    }
+
+    /// Configure compare-latch groups while the timer is stopped. A group loads at its controlling
+    /// register's load event after every register in the group has been written, even if a value didn't
+    /// change. With CLLD = 0, writes take effect individually instead (SLAU445I §14.2.4.2.2).
+    ///
+    /// On the tested MSP430FR2476, grouping worked only with CLLD = 1 or 2. CLLD = 3 loaded each latch
+    /// independently in every counting mode. For PWM, use center-aligned mode with the controlling
+    /// channel initialized; edge-aligned PWM uses CLLD = 3 because of erratum TB25 (see [`crate::pwm`]).
+    #[inline]
+    pub fn compare_latch_groups(mut self, groups: CompareLatchGroups) -> Self {
+        self.timer_b_settings.compare_latch_groups = groups;
         self
     }
 }

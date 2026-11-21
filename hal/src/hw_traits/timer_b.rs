@@ -1,21 +1,23 @@
 #[allow(unused_imports)] // The device modules import the shared traits through this
 pub use crate::hw_traits::timer_base::*;
-use crate::timer::CounterLength;
+use crate::timer::{CompareLatchGroups, CounterLength};
 
 /// The settings of a `TimerConfig` that only a Timer_B has. A Timer_A's config keeps the defaults, which
 /// write no TAxCTL bits.
 #[derive(Default, Clone, Copy)]
 pub struct TimerBSettings {
     pub counter_length: CounterLength,
+    pub compare_latch_groups: CompareLatchGroups,
 }
 
 impl TimerBSettings {
     /// Their bits in TBxCTL, which `config_clock` writes along with the clock settings
     #[inline]
     pub fn ctl_bits(&self) -> u16 {
-        // Offset of CNTL, which Timer_A lacks (SLAU445I Table 14-6, p. 409)
+        // Timer_B-only fields in TBxCTL (SLAU445I Table 14-6).
+        const TBCLGRP_OFFSET: u16 = 13;
         const CNTL_OFFSET: u16 = 11;
-        (self.counter_length as u16) << CNTL_OFFSET
+        (self.compare_latch_groups as u16) << TBCLGRP_OFFSET | (self.counter_length as u16) << CNTL_OFFSET
     }
 }
 
