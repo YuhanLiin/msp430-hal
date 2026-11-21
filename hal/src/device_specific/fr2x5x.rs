@@ -815,4 +815,10 @@ mod timer {
         type Tbxclk = Pin<P6, Pin6, Alternate1<Input<Floating>>>;
     }
     impl CapCmpTimer7 for Tb3 {}
+
+    // INCLK is unconnected on TB0. On TB2 and TB3 it counts falling edges of TBxCLK
+    // because the input is inverted (SLASEC4D Tables 6-18 and 6-19).
+    impl CascadedTimer for Tb1 {
+        type Source = Tb0;
+    }
 }

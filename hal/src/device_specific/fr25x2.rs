@@ -543,4 +543,7 @@ mod timer {
     impl CapCmpTimer3 for Ta1 {}
 
     impl VloclkTimer for Ta0 {}
+    impl CascadedTimer for Ta1 {
+        type Source = Ta0;
+    }
 }

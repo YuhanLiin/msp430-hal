@@ -1051,4 +1051,10 @@ mod timer {
 
     impl VloclkTimer for Ta0 {}
     impl VloclkTimer for Ta2 {}
+    impl CascadedTimer for Ta1 {
+        type Source = Ta0;
+    }
+    impl CascadedTimer for Ta3 {
+        type Source = Ta2;
+    }
 }

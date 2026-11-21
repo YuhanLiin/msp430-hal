@@ -8,7 +8,7 @@
 //! `Capture` and `Pwm`.
 
 use crate::clock::{Aclk, Smclk};
-use crate::hw_traits::timer_base::{CCRn, RunningMode, Tbssel, TimerBase};
+use crate::hw_traits::timer_base::{CCRn, Outmod, RunningMode, Tbssel, TimerBase};
 use crate::pin_mapping::*;
 use core::convert::Infallible;
 use core::marker::PhantomData;
@@ -59,6 +59,39 @@ pub trait CapCmpTimer7<M: PinMap = DefaultMapping>:
 /// | MSP430FR2475, MSP430FR2476 | TA0, TA2 | SLASEO7C Tables 9-12 and 9-14   |
 /// | MSP430FR2512, MSP430FR2522 | TA0      | SLASEE4C Figure 6-2             |
 pub trait VloclkTimer: TimerBase {}
+
+/// Trait indicating that the timer can be clocked by another timer, see [`TimerConfig::cascade`]
+///
+/// The timers below receive their source timer's CCR2 output on INCLK:
+///
+/// | Device                    | Timer ← `Source`    | Datasheet                    |
+/// |---------------------------|---------------------|------------------------------|
+/// | MSP430FR2475, MSP430FR2476 | TA1 ← TA0, TA3 ← TA2 | SLASEO7C Tables 9-13 and 9-14 |
+/// | MSP430FR2512, MSP430FR2522 | TA1 ← TA0           | SLASEE4C Figure 6-2           |
+/// | MSP430FR2x5x              | TB1 ← TB0           | SLASEC4D Table 6-17           |
+pub trait CascadedTimer: TimerBase {
+    /// Timer whose CCR2 output clocks this timer
+    type Source: CapCmp<CCR2>;
+}
+
+/// The CCR2 output of timer `T`, set up to clock a [`CascadedTimer`] with
+/// [`TimerConfig::cascade`]
+///
+/// The output rises when `T` wraps to zero, advancing the cascaded timer once per period.
+/// The source period must be at least two counts.
+pub struct CascadeOutput<T>(PhantomData<T>);
+
+impl<T: CapCmp<CCR2>> CascadeOutput<T> {
+    #[inline]
+    pub(crate) fn new() -> Self {
+        let timer = unsafe { T::steal() };
+        // Reset/set mode raises the output at wraparound and lowers it at CCR2.
+        // Using CCR2 = 0 would make both events coincide and leave the output low.
+        CCRn::<CCR2>::set_ccrn(&timer, 1);
+        CCRn::<CCR2>::config_outmod(&timer, Outmod::ResetSet);
+        CascadeOutput(PhantomData)
+    }
+}
 
 /// Configuration object for the TimerB peripheral
 ///
@@ -126,6 +159,20 @@ where
     /// Use VLOCLK (nominally 10 kHz, ±50%) as the timer clock. See [`VloclkTimer`] for supported timers.
     #[inline]
     pub fn vloclk() -> Self { Self::with_clock(Tbssel::Inclk) }
+}
+
+impl<T, M> TimerConfig<T, M>
+where
+    T: TimerPeriph<M> + CascadedTimer,
+    M: PinMap,
+{
+    /// Clock the timer from its source timer, advancing once per source period.
+    /// See [`CascadedTimer`] for supported timers.
+    ///
+    /// Get `source` from [`SubTimer::into_cascade_output`]. A source period of 1 s lets this timer
+    /// count seconds.
+    #[inline]
+    pub fn cascade(_source: &CascadeOutput<T::Source>) -> Self { Self::with_clock(Tbssel::Inclk) }
 }
 
 /// Main timer and sub-timers for timer peripherals with 3 capture-compare registers
@@ -379,6 +426,12 @@ impl<T: CapCmp<C>, C> SubTimer<T, C> {
         let timer = unsafe { T::steal() };
         timer.ccie_clr();
     }
+}
+
+impl<T: CapCmp<CCR2>> SubTimer<T, CCR2> {
+    #[inline]
+    /// Use CCR2 to clock a cascaded timer instead. See [`TimerConfig::cascade`].
+    pub fn into_cascade_output(self) -> CascadeOutput<T> { CascadeOutput::new() }
 }
 
 #[cfg(feature = "embedded-hal-02")]
