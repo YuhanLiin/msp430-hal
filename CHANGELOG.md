@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 - Add `TimerConfig::counter_length()` for Timer_B, and `Timer::start_up_down()` for up/down counting. `Timer::resume()` now keeps the counting mode instead of switching to up mode.
 - Add `TimerConfig::compare_latch_groups()` for Timer_B (TBCLGRP), which loads the compare latches of a group of capture/compare registers together, once all of them are written, for example PWM duty cycles that must change in the same period. Measured on an MSP430FR2476, the grouping works with center-aligned PWM, and not with edge-aligned PWM, whose compare latches load when the timer reaches the old duty cycle. The MSP430FR2476 example `pwm_center_aligned` groups the two outputs of its half bridge.
 - Add the `timer_cascade` example for the MSP430FR2355, the `timer` example for the MSP430FR2433, the `timer_b_high_impedance`, `timer_b_modes`, `timer_cascade`, `timer_external_clock` and `timer_vloclk` examples for the MSP430FR2476 and the `timer_cascade` and `timer_vloclk` examples for the MSP430FR2522.
+- The MSP430FR2433 and MSP430FR25x2 ADC examples sample long enough for their data sheets, and the MSP430FR2476 ADC examples moved off P1.1, which the LaunchPad's temperature sensor drives.
 
 ## [v0.8.0] - 2026-08-14
 - Changed name of project from `msp430fr2x5c-hal` to `msp430-hal` to better represent the scope of the project.
