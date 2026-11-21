@@ -76,6 +76,8 @@ pub trait TimerBase: Steal {
     fn continuous(&self);
     /// Set to up/down mode, reset timer, and clear interrupts
     fn updown_mode(&self);
+    /// Read the counting mode (MC).
+    fn mode_rd(&self) -> u8;
 
     /// Set the clock source and divider along with any `other` bits of TAxCTL/TBxCTL.
     /// Pass `0` when no additional bits are needed.
@@ -139,6 +141,15 @@ pub trait CCRn<C>: Steal {
 
     fn cov_ccifg_rd(&self) -> (bool, bool);
     fn cov_ccifg_clr(&self);
+    fn cov_clr(&self);
+
+    /// Read the output mode (OUTMOD).
+    fn outmod_rd(&self) -> u8;
+    /// Switch between an output mode and its inverse by changing only the top OUTMOD bit.
+    /// This avoids passing through mode 0 (SLAU445I §§13.2.5.1.3 and 14.2.5.1.3).
+    fn set_outmod_high_bit(&self, set: bool);
+    /// Switch the capture input between GND and VCC to trigger a software capture.
+    fn toggle_ccis_low_bit(&self);
 }
 
 /// Label for capture-compare register 0
@@ -223,6 +234,12 @@ macro_rules! ccrn_impl {
                 (cctl.cov().bit(), cctl.ccifg().bit())
             }
 
+            // Hardware does not clear COV.
+            #[inline(always)]
+            fn cov_clr(&self) {
+                unsafe { self.$tbxcctln().clear_bits(|w| w.cov().clear_bit()) };
+            }
+
             #[inline(always)]
             fn cov_ccifg_clr(&self) {
                 unsafe {
@@ -230,6 +247,27 @@ macro_rules! ccrn_impl {
                         .ccifg().clear_bit()
                         .cov().clear_bit())
                 };
+            }
+
+            // OUTMOD occupies bits 7:5.
+            #[inline(always)]
+            fn outmod_rd(&self) -> u8 { (self.$tbxcctln().read().bits() >> 5) as u8 & 0b111 }
+
+            #[inline(always)]
+            fn set_outmod_high_bit(&self, set: bool) {
+                $crate::hw_traits::timer_base::timer_stopped!(self.$tbxctl(), {
+                    if set {
+                        unsafe { self.$tbxcctln().set_bits(|w| w.bits(1 << 7)) };
+                    } else {
+                        unsafe { self.$tbxcctln().clear_bits(|w| w.bits(!(1 << 7))) };
+                    }
+                });
+            }
+
+            #[inline(always)]
+            fn toggle_ccis_low_bit(&self) {
+                // CCIS occupies bits 13:12.
+                self.$tbxcctln().modify(|r, w| unsafe { w.bits(r.bits() ^ (1 << 12)) });
             }
         }
     };
@@ -288,10 +326,12 @@ macro_rules! timer_base_impl {
                 });
             }
 
-            // A write of TBSSEL and ID in TBxCTL (SLAU445I Table 13-4, p. 384; SLAU445I Table 14-6, p. 409),
-            // so MC = 0 and the timer stops: the clock source and the dividers are only to be
-            // changed while it's stopped (SLAU445I 13.2.1.1, p. 370, note "Timer_A dividers"; 13.2.7,
-            // p. 382; 14.2.1.2, p. 393; 14.2.7, p. 407).
+            #[inline(always)]
+            fn mode_rd(&self) -> u8 {
+                self.$tbxctl().read().mc().bits()
+            }
+
+            // Leave MC clear while configuring the clock (SLAU445I §§13.2.7 and 14.2.7).
             #[inline(always)]
             fn config_clock(&self, tbssel: Tbssel, div: TimerDiv, other: u16) {
                 self.$tbxctl()

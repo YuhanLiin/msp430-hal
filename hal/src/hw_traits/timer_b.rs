@@ -30,6 +30,17 @@ impl TimerBSettings {
     }
 }
 
+/// The compare latch of a Timer_B capture/compare register. Timer_A has no compare latch.
+#[allow(dead_code)] // For PWM on Timer_B, which buffers its duty cycle writes in the compare latch
+pub trait CompareLatch<C>: CCRn<C> {
+    /// Set when the compare latch loads (CLLD; SLAU445I Table 14-2).
+    /// In up mode, settings 1 and 2 load immediately on the MSP430FR2x5x and MSP430FR247x
+    /// (erratum TB25 in SLAZ695J and SLAZ726B).
+    fn set_clld(&self, clld: u8);
+    /// When the compare latch loads, see [`CompareLatch::set_clld`]
+    fn clld_rd(&self) -> u8;
+}
+
 #[allow(unused_macros)] // Not every device has a Timer_B
 macro_rules! timer_b_impl {
     (
@@ -51,6 +62,16 @@ macro_rules! timer_b_impl {
                     self.$tbxccrn().write(|w| unsafe { w.bits(count) });
                 }
             });
+
+            impl $crate::hw_traits::timer_b::CompareLatch<$CCRn> for $TBx {
+                #[inline(always)]
+                fn set_clld(&self, clld: u8) {
+                    self.$tbxcctln().modify(|_, w| unsafe { w.clld().bits(clld) });
+                }
+
+                #[inline(always)]
+                fn clld_rd(&self) -> u8 { self.$tbxcctln().read().clld().bits() }
+            }
         )*
     };
 }
