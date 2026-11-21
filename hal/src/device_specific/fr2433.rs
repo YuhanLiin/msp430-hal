@@ -66,6 +66,9 @@ pub mod gpio {
 mod adc {
     use crate::{adc::*, gpio::*, pmm::VrefOutputPin};
 
+    // The timer whose CCR1 output triggers conversions (SLASE59F Table 6-16, p. 53: TA1.1B)
+    impl AdcTriggerTimer for crate::pac::Timer1A3 {}
+
     // External reference inputs and the VREF+ output, each selected with its ADCPCTLx bit (SLASE59F
     // Table 6-17, p. 55). The 1.2-V reference goes out on P1.4 when EXTREFEN = 1. SLASE59F 6.10.1,
     // p. 45 puts EXTREFEN in PMMCTL1, but SLAU445I Table 2-4, p. 94 and the FR2433 PAC put it in

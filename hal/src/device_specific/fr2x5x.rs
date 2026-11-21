@@ -109,6 +109,9 @@ pub mod gpio {
 mod adc {
     use crate::{adc::*, gpio::*, pmm::VrefOutputPin};
 
+    // The timer whose CCR1 output triggers conversions (SLASEC4D Table 6-22, p. 77: TB1.1B)
+    impl AdcTriggerTimer for crate::pac::Tb1 {}
+
     // External reference inputs and the VREF+ output, each in its P1SELx = 11 function (SLASEC4D
     // Table 6-63, p. 96)
     impl<DIR> VeRefPlusPin for Pin<P1, Pin0, Alternate3<DIR>> {} // 11: Veref+, "ADC positive reference"

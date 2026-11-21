@@ -76,6 +76,9 @@ pub mod gpio {
 mod adc {
     use crate::{adc::*, gpio::*, pmm::VrefOutputPin};
 
+    // The timer whose CCR1 output triggers conversions (SLASEE4C Table 6-14, p. 56: TA1.1B)
+    impl AdcTriggerTimer for crate::pac::Ta1 {}
+
     // External reference inputs and the VREF+ output, selected with SYSCFG2.ADCPCTLx like the channels:
     // A0/Veref+ on P1.0, A2/Veref- on P1.2 and VREF+ on P1.1 (SLASEE4C Table 6-15, p. 58).
     // The 1.2-V reference can be output to VREF+ (SLASEE4C 6.10.1, p. 49).
