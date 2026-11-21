@@ -470,6 +470,17 @@ mod timer {
     }
     impl CapCmpTimer3 for Timer1A3 {}
 
+    // TA2 and TA3 are internal only: no clock, PWM, or capture pins (SLASE59F §6.10.8).
+    impl TimerPeriph for Timer2A2 {
+        type Tbxclk = NoTbxclkPin;
+    }
+    impl CapCmpTimer2 for Timer2A2 {}
+
+    impl TimerPeriph for Timer3A2 {
+        type Tbxclk = NoTbxclkPin;
+    }
+    impl CapCmpTimer2 for Timer3A2 {}
+
     // Unlike the family guide's clock diagram, the device datasheet lists no INCLK connections
     // (SLASE59F Tables 6-11 to 6-14), so VLOCLK and cascading aren't exposed here.
 }
