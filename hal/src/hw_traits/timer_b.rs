@@ -1,5 +1,23 @@
 #[allow(unused_imports)] // The device modules import the shared traits through this
 pub use crate::hw_traits::timer_base::*;
+use crate::timer::CounterLength;
+
+/// The settings of a `TimerConfig` that only a Timer_B has. A Timer_A's config keeps the defaults, which
+/// write no TAxCTL bits.
+#[derive(Default, Clone, Copy)]
+pub struct TimerBSettings {
+    pub counter_length: CounterLength,
+}
+
+impl TimerBSettings {
+    /// Their bits in TBxCTL, which `config_clock` writes along with the clock settings
+    #[inline]
+    pub fn ctl_bits(&self) -> u16 {
+        // Offset of CNTL, which Timer_A lacks (SLAU445I Table 14-6, p. 409)
+        const CNTL_OFFSET: u16 = 11;
+        (self.counter_length as u16) << CNTL_OFFSET
+    }
+}
 
 #[allow(unused_macros)] // Not every device has a Timer_B
 macro_rules! timer_b_impl {
@@ -11,6 +29,8 @@ macro_rules! timer_b_impl {
         $crate::hw_traits::timer_base::timer_base_impl!(
             $TBx, $tbxctl, $tbxex, $tbxiv, $tbxr, $txclr, $txifg, $txidex, $txie, $txssel
         );
+
+        impl $crate::timer::TimerB for $TBx {}
 
         $(
             $crate::hw_traits::timer_base::ccrn_impl!($TBx, $tbxctl, $CCRn, $tbxcctln, $tbxccrn, {

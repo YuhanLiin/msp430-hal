@@ -8,6 +8,7 @@
 //! `Capture` and `Pwm`.
 
 use crate::clock::{Aclk, Smclk};
+use crate::hw_traits::timer_b::TimerBSettings;
 use crate::hw_traits::timer_base::{CCRn, Outmod, RunningMode, Tbssel, TimerBase};
 use crate::pin_mapping::*;
 use core::convert::Infallible;
@@ -55,6 +56,26 @@ pub trait CapCmpTimer7<M: PinMap = DefaultMapping>:
     + CapCmp<CCR5>
     + CapCmp<CCR6>
 {}
+
+// Trait effectively sealed by TimerBase
+/// A Timer_B has buffered compare registers and a configurable counter length
+/// (see [`TimerConfig::counter_length`]). Edge-aligned PWM uses a latch mode unaffected by
+/// erratum TB25 (see [`crate::pwm`]).
+pub trait TimerB: TimerBase {}
+
+/// Timer_B counter width (CNTL), which sets the maximum count in continuous mode.
+#[derive(Default, Copy, Clone, PartialEq, Eq, Debug)]
+pub enum CounterLength {
+    /// 16 bits (up to 0xFFFF), the reset default.
+    #[default]
+    _16Bit = 0,
+    /// 12 bits (up to 0x0FFF).
+    _12Bit = 1,
+    /// 10 bits (up to 0x03FF).
+    _10Bit = 2,
+    /// 8 bits (up to 0x00FF).
+    _8Bit = 3,
+}
 
 // Traits effectively sealed by TimerBase
 /// Trait indicating that the timer can be clocked from VLOCLK, see [`TimerConfig::vloclk`]
@@ -112,6 +133,8 @@ where
     sel: Tbssel,
     div: TimerDiv,
     ex_div: TimerExDiv,
+    /// Settings unique to TimerB, left at their defaults on a TimerA
+    timer_b_settings: TimerBSettings,
     _pin_map: PhantomData<M>,
 }
 
@@ -127,6 +150,7 @@ where
             sel,
             div: TimerDiv::_1,
             ex_div: TimerExDiv::_1,
+            timer_b_settings: Default::default(),
             _pin_map: PhantomData,
         }
     }
@@ -154,7 +178,21 @@ where
         T::configure_pin_mapping();
         timer.reset();
         timer.set_tbidex(self.ex_div);
-        timer.config_clock(self.sel, self.div);
+        // One write of TBxCTL, with CNTL from the Timer_B settings
+        timer.config_clock(self.sel, self.div, self.timer_b_settings.ctl_bits());
+    }
+}
+
+impl<T, M> TimerConfig<T, M>
+where
+    T: TimerPeriph<M> + TimerB,
+    M: PinMap,
+{
+    /// Set the Timer_B counter width, which determines when continuous mode wraps to zero.
+    #[inline]
+    pub fn counter_length(mut self, length: CounterLength) -> Self {
+        self.timer_b_settings.counter_length = length;
+        self
     }
 }
 
@@ -296,14 +334,19 @@ where
 }
 
 /// Main periodic countdown timer
-pub struct Timer<T: TimerPeriph<M>, M: PinMap = DefaultMapping>(PhantomData<T>, PhantomData<M>);
+pub struct Timer<T: TimerPeriph<M>, M: PinMap = DefaultMapping> {
+    /// The mode it counts in once started, for `resume()`
+    mode: RunningMode,
+    _timer: PhantomData<T>,
+    _pin_map: PhantomData<M>,
+}
 
 impl<T, M> Timer<T, M>
 where
     T: TimerPeriph<M>,
     M: PinMap,
 {
-    fn new() -> Self { Self(PhantomData, PhantomData) }
+    fn new() -> Self { Self { mode: RunningMode::Up, _timer: PhantomData, _pin_map: PhantomData } }
 }
 
 /// Sub-timer associated with a main timer
@@ -389,10 +432,24 @@ where
         timer.stop();
         timer.set_ccrn(count);
         timer.upmode();
+        self.mode = RunningMode::Up;
     }
 
     #[inline]
-    /// Checks if the timer has reached the target value. Returns `Ok(())` if so, otherwise `WouldBlock`.
+    /// Clear the timer and count up to `count` and back to zero. A period lasts `2 * count` cycles.
+    /// [`wait()`](Timer::wait) returns once per period at zero. Sub-timers can fire in both directions
+    /// (SLAU445I §§13.2.3.4 and 14.2.3.4).
+    pub fn start_up_down(&mut self, count: u16) {
+        let timer = unsafe { T::steal() };
+        timer.stop();
+        timer.set_ccrn(count);
+        timer.updown_mode();
+        self.mode = RunningMode::UpDown;
+    }
+
+    #[inline]
+    /// Return `Ok(())` and clear the overflow flag at the end of a period; otherwise return `WouldBlock`.
+    /// The flag is set when the timer wraps to zero in up mode or counts back to zero in up/down mode.
     pub fn wait(&mut self) -> nb::Result<(), Infallible> {
         let timer = unsafe { T::steal() };
         if timer.tbifg_rd() {
@@ -411,10 +468,10 @@ where
     }
 
     #[inline]
-    /// Resume counting from the current value
+    /// Resume counting from the current value in the previous mode and direction.
     pub fn resume(&mut self) {
         let timer = unsafe { T::steal() };
-        timer.resume(RunningMode::Up);
+        timer.resume(self.mode);
     }
 
     #[inline]

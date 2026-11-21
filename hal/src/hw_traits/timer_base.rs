@@ -74,9 +74,12 @@ pub trait TimerBase: Steal {
     fn upmode(&self);
     /// Set to continuous mode, reset timer, and clear interrupts
     fn continuous(&self);
+    /// Set to up/down mode, reset timer, and clear interrupts
+    fn updown_mode(&self);
 
-    /// Apply clock select settings
-    fn config_clock(&self, tbssel: Tbssel, div: TimerDiv);
+    /// Set the clock source and divider along with any `other` bits of TAxCTL/TBxCTL.
+    /// Pass `0` when no additional bits are needed.
+    fn config_clock(&self, tbssel: Tbssel, div: TimerDiv, other: u16);
 
     /// Check if timer is stopped
     fn is_stopped(&self) -> bool;
@@ -106,6 +109,7 @@ pub trait TimerBase: Steal {
     fn get_tbxr(&self) -> u16;
 }
 
+#[derive(Copy, Clone, PartialEq, Eq)]
 #[repr(u8)]
 pub enum RunningMode {
     Up = 0b01,
@@ -274,9 +278,25 @@ macro_rules! timer_base_impl {
             }
 
             #[inline(always)]
-            fn config_clock(&self, tbssel: Tbssel, div: TimerDiv) {
+            fn updown_mode(&self) {
+                self.$tbxctl().modify(|r, w| {
+                    unsafe { w.bits(r.bits())
+                        .$txclr().set_bit()
+                        .$txifg().clear_bit()
+                        .mc().bits(Mode::UpDown as u8)
+                    }
+                });
+            }
+
+            // A write of TBSSEL and ID in TBxCTL (SLAU445I Table 13-4, p. 384; SLAU445I Table 14-6, p. 409),
+            // so MC = 0 and the timer stops: the clock source and the dividers are only to be
+            // changed while it's stopped (SLAU445I 13.2.1.1, p. 370, note "Timer_A dividers"; 13.2.7,
+            // p. 382; 14.2.1.2, p. 393; 14.2.7, p. 407).
+            #[inline(always)]
+            fn config_clock(&self, tbssel: Tbssel, div: TimerDiv, other: u16) {
                 self.$tbxctl()
                     .write(|w| unsafe { w
+                        .bits(other)
                         .$txssel().bits(tbssel as u8)
                         .id().bits(div as u8)
                     });
