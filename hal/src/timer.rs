@@ -329,10 +329,14 @@ where
     }
 
     #[inline]
-    /// Get the current timer value
+    /// Get the current timer value.
+    ///
+    /// If the timer clock is asynchronous to MCLK, a read can be unreliable while it counts.
+    /// This takes the median of three reads (see the TAxR/TBxR notes in SLAU445I §§13.2.1 and 14.2.1).
     pub fn count(&mut self) -> u16 {
         let timer = unsafe { T::steal() };
-        timer.get_tbxr()
+        let (a, b, c) = (timer.get_tbxr(), timer.get_tbxr(), timer.get_tbxr());
+        a.min(b).max(a.max(b).min(c))
     }
 }
 
