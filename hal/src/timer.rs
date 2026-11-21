@@ -49,6 +49,17 @@ pub trait CapCmpTimer7<M: PinMap = DefaultMapping>:
     + CapCmp<CCR6>
 {}
 
+// Traits effectively sealed by TimerBase
+/// Trait indicating that the timer can be clocked from VLOCLK, see [`TimerConfig::vloclk`]
+///
+/// On these devices, the listed timers have their INCLK input wired to the VLO:
+///
+/// | Device                    | Timers   | Datasheet                      |
+/// |---------------------------|----------|--------------------------------|
+/// | MSP430FR2475, MSP430FR2476 | TA0, TA2 | SLASEO7C Tables 9-12 and 9-14   |
+/// | MSP430FR2512, MSP430FR2522 | TA0      | SLASEE4C Figure 6-2             |
+pub trait VloclkTimer: TimerBase {}
+
 /// Configuration object for the TimerB peripheral
 ///
 /// Used to configure `Timer`, `Capture`, and `Pwm`, which all use the TimerB peripheral.
@@ -69,52 +80,33 @@ where
     T: TimerPeriph<M>,
     M: PinMap,
 {
-    /// Configure timer clock source to ACLK
     #[inline]
-    pub fn aclk(_aclk: &Aclk) -> Self {
+    fn with_clock(sel: Tbssel) -> Self {
         TimerConfig {
             _timer: PhantomData,
-            sel: Tbssel::Aclk,
+            sel,
             div: TimerDiv::_1,
             ex_div: TimerExDiv::_1,
             _pin_map: PhantomData,
         }
     }
+
+    /// Configure timer clock source to ACLK
+    #[inline]
+    pub fn aclk(_aclk: &Aclk) -> Self { Self::with_clock(Tbssel::Aclk) }
 
     /// Configure timer clock source to SMCLK
     #[inline]
-    pub fn smclk(_smclk: &Smclk) -> Self {
-        TimerConfig {
-            _timer: PhantomData,
-            sel: Tbssel::Smclk,
-            div: TimerDiv::_1,
-            ex_div: TimerExDiv::_1,
-            _pin_map: PhantomData,
-        }
-    }
+    pub fn smclk(_smclk: &Smclk) -> Self { Self::with_clock(Tbssel::Smclk) }
 
     /// Configure timer clock source to TBCLK
     #[inline]
-    pub fn tbclk(_pin: T::Tbxclk) -> Self {
-        TimerConfig {
-            _timer: PhantomData,
-            sel: Tbssel::Tbxclk,
-            div: TimerDiv::_1,
-            ex_div: TimerExDiv::_1,
-            _pin_map: PhantomData,
-        }
-    }
+    pub fn tbclk(_pin: T::Tbxclk) -> Self { Self::with_clock(Tbssel::Tbxclk) }
 
     /// Configure the normal clock divider and expansion clock divider settings
     #[inline]
     pub fn clk_div(self, div: TimerDiv, ex_div: TimerExDiv) -> Self {
-        TimerConfig {
-            _timer: PhantomData,
-            sel: self.sel,
-            div,
-            ex_div,
-            _pin_map: PhantomData,
-        }
+        TimerConfig { div, ex_div, ..self }
     }
 
     #[inline]
@@ -124,6 +116,16 @@ where
         timer.set_tbidex(self.ex_div);
         timer.config_clock(self.sel, self.div);
     }
+}
+
+impl<T, M> TimerConfig<T, M>
+where
+    T: TimerPeriph<M> + VloclkTimer,
+    M: PinMap,
+{
+    /// Use VLOCLK (nominally 10 kHz, ±50%) as the timer clock. See [`VloclkTimer`] for supported timers.
+    #[inline]
+    pub fn vloclk() -> Self { Self::with_clock(Tbssel::Inclk) }
 }
 
 /// Main timer and sub-timers for timer peripherals with 3 capture-compare registers

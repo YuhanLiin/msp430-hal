@@ -469,4 +469,7 @@ mod timer {
         type Tbxclk = Pin<P1, Pin6, Alternate2<Input<Floating>>>;
     }
     impl CapCmpTimer3 for Timer1A3 {}
+
+    // Unlike the family guide's clock diagram, the device datasheet lists no INCLK connections
+    // (SLASE59F Tables 6-11 to 6-14), so VLOCLK and cascading aren't exposed here.
 }

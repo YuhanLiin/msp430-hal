@@ -541,4 +541,6 @@ mod timer {
         type Tbxclk = Pin<P2, Pin4, Alternate1<Input<Floating>>>;
     }
     impl CapCmpTimer3 for Ta1 {}
+
+    impl VloclkTimer for Ta0 {}
 }
