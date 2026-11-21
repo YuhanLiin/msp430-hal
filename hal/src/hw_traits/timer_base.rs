@@ -152,18 +152,41 @@ pub struct CCR5;
 /// Label for capture-compare register 6
 pub struct CCR6;
 
+// Pause without resetting the counter, then restore its mode. TI recommends stopping the timer
+// before changing OUTMOD (SLAU445I §§13.2.7 and 14.2.7).
+macro_rules! timer_stopped {
+    ($ctl:expr, $body:expr) => {{
+        let ctl = $ctl;
+        let mc = ctl.read().mc().bits();
+        let stop = $crate::hw_traits::timer_base::Mode::Stop as u8;
+        if mc != stop {
+            unsafe { ctl.clear_bits(|w| w.mc().bits(stop)) };
+        }
+        let ret = $body;
+        if mc != stop {
+            unsafe { ctl.set_bits(|w| w.mc().bits(mc)) };
+        }
+        ret
+    }};
+}
+pub(crate) use timer_stopped;
+
+// Implements `CCRn` for one capture/compare block. `set_ccrn`, which differs between Timer_A and Timer_B, is
+// passed in as `$specific` by `timer_a_impl!` and `timer_b_impl!`.
 macro_rules! ccrn_impl {
-    ($TBx:ident, $CCRn:ident, $tbxcctln:ident, $tbxccrn:ident) => {
+    ($TBx:ident, $tbxctl:ident, $CCRn:ident, $tbxcctln:ident, $tbxccrn:ident, { $($specific:tt)* }) => {
         impl CCRn<$CCRn> for $TBx {
-            #[inline(always)]
-            fn set_ccrn(&self, count: u16) { self.$tbxccrn().write(|w| unsafe { w.bits(count) }); }
+            $($specific)*
 
             #[inline(always)]
             fn get_ccrn(&self) -> u16 { self.$tbxccrn().read().bits() }
 
+            // A full register write also selects compare mode (CAP = 0).
             #[inline(always)]
             fn config_outmod(&self, outmod: Outmod) {
-                self.$tbxcctln().write(|w| unsafe { w.outmod().bits(outmod as u8) });
+                $crate::hw_traits::timer_base::timer_stopped!(self.$tbxctl(), {
+                    self.$tbxcctln().write(|w| unsafe { w.outmod().bits(outmod as u8) })
+                });
             }
 
             #[inline(always)]
@@ -209,11 +232,11 @@ macro_rules! ccrn_impl {
 }
 pub(crate) use ccrn_impl;
 
+// Implements the shared registers. The callers supply the Timer_A or Timer_B field names.
 macro_rules! timer_base_impl {
     (
-        $TBx:ident, $tbx:ident, $tbxctl:ident, $tbxex:ident, $tbxiv:ident, $tbxr:ident, // Timer registers
-        $txclr:ident, $txifg:ident, $txidex:ident, $txie:ident, $txssel:ident, // Register field names (differ between TimerA and TimerB)
-        $([$CCRn:ident, $tbxcctln:ident, $tbxccrn:ident]),* // CCR registers
+        $TBx:ident, $tbxctl:ident, $tbxex:ident, $tbxiv:ident, $tbxr:ident, // Timer registers
+        $txclr:ident, $txifg:ident, $txidex:ident, $txie:ident, $txssel:ident // Register field names (differ between TimerA and TimerB)
     ) => {
         impl Steal for $TBx {
             #[inline(always)]
@@ -314,8 +337,6 @@ macro_rules! timer_base_impl {
                 self.$tbxr().read().bits()
             }
         }
-
-        $(ccrn_impl!($TBx, $CCRn, $tbxcctln, $tbxccrn);)*
     };
 }
 pub(crate) use timer_base_impl;

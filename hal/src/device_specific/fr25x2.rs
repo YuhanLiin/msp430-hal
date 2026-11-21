@@ -500,7 +500,6 @@ mod timer {
     // SLASEE4C Table 6-31, p. 66; SLAU445I 13.3, p. 383
     timer_a_impl!(
         Ta0,
-        ta0,
         ta0ctl,
         ta0ex0,
         ta0iv,
@@ -517,7 +516,6 @@ mod timer {
 
     timer_a_impl!(
         Ta1,
-        ta1,
         ta1ctl,
         ta1ex0,
         ta1iv,

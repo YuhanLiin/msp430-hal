@@ -913,7 +913,6 @@ mod timer {
 
     timer_a_impl!(
         Ta0,
-        ta0,
         ta0ctl,
         ta0ex0,
         ta0iv,
@@ -930,7 +929,6 @@ mod timer {
 
     timer_a_impl!(
         Ta1,
-        ta1,
         ta1ctl,
         ta1ex0,
         ta1iv,
@@ -947,7 +945,6 @@ mod timer {
 
     timer_a_impl!(
         Ta2,
-        ta2,
         ta2ctl,
         ta2ex0,
         ta2iv,
@@ -964,7 +961,6 @@ mod timer {
 
     timer_a_impl!(
         Ta3,
-        ta3,
         ta3ctl,
         ta3ex0,
         ta3iv,
@@ -981,7 +977,6 @@ mod timer {
 
     timer_b_impl!(
         Tb0,
-        tb0,
         tb0ctl,
         tb0ex0,
         tb0iv,

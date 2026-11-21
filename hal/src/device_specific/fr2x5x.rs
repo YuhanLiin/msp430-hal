@@ -730,7 +730,6 @@ mod timer {
 
     timer_b_impl!(
         Tb0,
-        tb0,
         tb0ctl,
         tb0ex0,
         tb0iv,
@@ -747,7 +746,6 @@ mod timer {
 
     timer_b_impl!(
         Tb1,
-        tb1,
         tb1ctl,
         tb1ex0,
         tb1iv,
@@ -764,7 +762,6 @@ mod timer {
 
     timer_b_impl!(
         Tb2,
-        tb2,
         tb2ctl,
         tb2ex0,
         tb2iv,
@@ -781,7 +778,6 @@ mod timer {
 
     timer_b_impl!(
         Tb3,
-        tb3,
         tb3ctl,
         tb3ex0,
         tb3iv,

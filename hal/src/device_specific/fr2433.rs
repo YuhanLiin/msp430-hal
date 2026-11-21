@@ -394,13 +394,12 @@ mod timer {
     use crate::{
         gpio::*,
         hw_traits::{timer_a::*, Steal},
-        pac::{self, *},
+        pac::*,
         timer::*,
     };
 
     timer_a_impl!(
         Timer0A3,
-        ta0,
         ta0ctl,
         ta0ex0,
         ta0iv,
@@ -417,7 +416,6 @@ mod timer {
 
     timer_a_impl!(
         Timer1A3,
-        ta1,
         ta1ctl,
         ta1ex0,
         ta1iv,
@@ -434,7 +432,6 @@ mod timer {
 
     timer_a_impl!(
         Timer2A2,
-        ta2,
         ta2ctl,
         ta2ex0,
         ta2iv,
@@ -450,7 +447,6 @@ mod timer {
 
     timer_a_impl!(
         Timer3A2,
-        ta3,
         ta3ctl,
         ta3ex0,
         ta3iv,

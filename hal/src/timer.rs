@@ -342,10 +342,10 @@ where
 
 impl<T: CapCmp<C>, C> SubTimer<T, C> {
     #[inline]
-    /// Set the threshold for one of the sub-timers. Once the main timer counts to this threshold
-    /// the sub-timer will fire. Note that the main timer resets once it counts to its own
-    /// threshold, not the sub-timer thresholds. It follows that the sub-timer threshold must be
-    /// less than the main threshold for it to fire.
+    /// Set the sub-timer threshold and clear its pending flag. The sub-timer fires when the main
+    /// timer reaches that count, so its threshold must not exceed the main timer's threshold.
+    ///
+    /// On Timer_A this briefly pauses the main timer for the compare write (SLAU445I §13.2.4.2).
     pub fn set_count(&mut self, count: u16) {
         let timer = unsafe { T::steal() };
         timer.set_ccrn(count);
