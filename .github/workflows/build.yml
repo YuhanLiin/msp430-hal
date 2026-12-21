@@ -5,9 +5,43 @@ on:
     branches:
       - master
 
+env:
+  MSP430_GCC: msp430-gcc-8.3.1.25_linux64
+
 jobs:
+  # Downloads msp430-elf-gcc once per run for all the build jobs, from the cache when it can, as TI's server
+  # rejects curl's default user agent
+  toolchain:
+    name: Fetch msp430-elf-gcc
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cache msp430-elf-gcc
+        id: gcc-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.MSP430_GCC }}.tar.bz2
+          key: ${{ env.MSP430_GCC }}
+
+      - name: Download msp430-elf-gcc
+        if: steps.gcc-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          curl -fsSLO -A "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0" \
+            https://software-dl.ti.com/msp430/msp430_public_sw/mcu/msp430/MSPGCC/8_3_1_0/export/$MSP430_GCC.tar.bz2
+          echo "674cee01c16ef56a93826b8f0f673d70813a1f9a0fc59bfcdbe6f689d3caf2a2  $MSP430_GCC.tar.bz2" | sha256sum -c
+
+      # The tarball rather than the unpacked toolchain, as artifacts lose the executable bits
+      - name: Share msp430-elf-gcc with the build jobs
+        uses: actions/upload-artifact@v4
+        with:
+          name: msp430-gcc
+          path: ${{ env.MSP430_GCC }}.tar.bz2
+          compression-level: 0 # Already compressed
+          retention-days: 1
+
   build:
     name: Build
+    needs: toolchain
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -18,12 +52,16 @@ jobs:
       - name: Checkout sources
         uses: actions/checkout@v2
 
+      - name: Get msp430-elf-gcc
+        uses: actions/download-artifact@v4
+        with:
+          name: msp430-gcc
+
       - name: Install msp430-elf-gcc
         shell: bash
         run: |
-          curl -LO http://software-dl.ti.com/msp430/msp430_public_sw/mcu/msp430/MSPGCC/8_3_1_0/export/msp430-gcc-8.3.1.25_linux64.tar.bz2
-          tar xjf msp430-gcc-8.3.1.25_linux64.tar.bz2
-          echo "$GITHUB_WORKSPACE/msp430-gcc-8.3.1.25_linux64/bin" >> $GITHUB_PATH
+          tar xjf $MSP430_GCC.tar.bz2
+          echo "$GITHUB_WORKSPACE/$MSP430_GCC/bin" >> $GITHUB_PATH
 
       - name: Check msp430-elf-gcc
         shell: bash
