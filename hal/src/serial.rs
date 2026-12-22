@@ -443,10 +443,9 @@ where
     /// used as the clock signal as well as the frequency of the clock (UCSSELx = 00b, SLAU445I Table 22-8,
     /// p. 593).
     ///
-    /// # Panics
-    ///
-    /// If the baud rate is above a third of the clock frequency, the most the eUSCI supports (SLAU445I
-    /// 22.3.9.1, p. 584).
+    /// A baud rate above a third of the clock frequency, the most the eUSCI supports, gives a third of the
+    /// clock frequency (SLAU445I 22.3.9.1, p. 584). One too low for the 16-bit prescaler gives the lowest
+    /// it can make (UCBRx, SLAU445I Table 22-10, p. 595).
     #[inline(always)]
     pub fn use_uclk<P: Into<USCI::ClockPin>>(
         self,
@@ -466,10 +465,9 @@ where
     /// Configure serial UART to use ACLK (UCSSELx = 01b on these devices: SLASEC4D Table 6-9, p. 68;
     /// SLASEO7C Table 9-8, p. 50; SLASEE4C Table 6-8, p. 49).
     ///
-    /// # Panics
-    ///
-    /// If the baud rate is above a third of the clock frequency, the most the eUSCI supports (SLAU445I
-    /// 22.3.9.1, p. 584).
+    /// A baud rate above a third of the clock frequency, the most the eUSCI supports, gives a third of the
+    /// clock frequency (SLAU445I 22.3.9.1, p. 584). One too low for the 16-bit prescaler gives the lowest
+    /// it can make (UCBRx, SLAU445I Table 22-10, p. 595).
     #[inline(always)]
     pub fn use_aclk(self, aclk: &Aclk) -> SerialConfig<USCI, ClockSet, M> {
         serial_config!(
@@ -484,10 +482,9 @@ where
     #[cfg(feature = "eusci_modclk")]
     /// Configure serial UART to use MODCLK (UCSSELx = 01b on the MSP430FR2433, SLASE59F Table 6-7, p. 46).
     ///
-    /// # Panics
-    ///
-    /// If the baud rate is above a third of the clock frequency, the most the eUSCI supports (SLAU445I
-    /// 22.3.9.1, p. 584).
+    /// A baud rate above a third of the clock frequency, the most the eUSCI supports, gives a third of the
+    /// clock frequency (SLAU445I 22.3.9.1, p. 584). One too low for the 16-bit prescaler gives the lowest
+    /// it can make (UCBRx, SLAU445I Table 22-10, p. 595).
     #[inline(always)]
     pub fn use_modclk(self) -> SerialConfig<USCI, ClockSet, M> {
         serial_config!(
@@ -504,10 +501,9 @@ where
 
     /// Configure serial UART to use SMCLK (UCSSELx = 10b, SLAU445I Table 22-8, p. 593).
     ///
-    /// # Panics
-    ///
-    /// If the baud rate is above a third of the clock frequency, the most the eUSCI supports (SLAU445I
-    /// 22.3.9.1, p. 584).
+    /// A baud rate above a third of the clock frequency, the most the eUSCI supports, gives a third of the
+    /// clock frequency (SLAU445I 22.3.9.1, p. 584). One too low for the 16-bit prescaler gives the lowest
+    /// it can make (UCBRx, SLAU445I Table 22-10, p. 595).
     #[inline(always)]
     pub fn use_smclk(self, smclk: &Smclk) -> SerialConfig<USCI, ClockSet, M> {
         serial_config!(
@@ -529,11 +525,14 @@ struct BaudConfig {
 
 #[inline]
 fn calculate_baud_config(clk_freq: u32, bps: NonZeroU32) -> BaudConfig {
+    let n = clk_freq / bps;
     // In low-frequency mode the baud rate can be at most a third of the clock (SLAU445I 22.3.9.1,
-    // p. 584)
-    assert!(clk_freq / bps.get() >= 3, "baud rate above a third of the UART clock");
+    // p. 584): a higher one gets that, UCBRx = 3 without modulation
+    if n < 3 {
+        return BaudConfig { ucos16: false, br: 3, brf: 0, brs: 0 };
+    }
     // Ensure n stays within the 16 bit boundary (UCBRx, SLAU445I Table 22-10, p. 595)
-    let n = (clk_freq / bps).min(0xFFFF);
+    let n = n.min(0xFFFF);
 
     let brs = lookup_brs(clk_freq, bps);
 
@@ -548,8 +547,8 @@ fn calculate_baud_config(clk_freq: u32, bps: NonZeroU32) -> BaudConfig {
         const SIXTEEN: NonZeroU32 = NonZeroU32::new(16).unwrap();
         let div = bps.saturating_mul(SIXTEEN);
 
-        // n / 16, but more precise
-        let br = (clk_freq / div) as u16;
+        // INT(N / 16) from the N that wasn't limited, and within the 16 bit boundary itself
+        let br = (clk_freq / div).min(0xFFFF) as u16;
 
         // same as n % 16, but more precise
         let brf = ((clk_freq % div) / bps) as u8;

@@ -412,17 +412,15 @@ where
 {
     #[inline(always)]
     fn set_clock(&mut self, ucssel: Ucssel, clk_divisor: u16) {
-        assert!(clk_divisor >= ROLE::MIN_CLK_DIVISOR, "I2C clock divisor too small for this role");
         self.ctlw0.ucssel = ucssel;
-        self.divisor = clk_divisor;
+        // Not below the user's guide minimum for the role (SLAU445I 24.3.7, p. 642)
+        self.divisor = clk_divisor.max(ROLE::MIN_CLK_DIVISOR);
     }
 
     /// Configures this peripheral to use SMCLK (UCSSELx = 10b, SLAU445I Table 24-4, p. 649)
     ///
-    /// # Panics
-    ///
-    /// If `clk_divisor` is below the user's guide minimum (SLAU445I 24.3.7, p. 642): 4 for a single master,
-    /// 8 with several masters.
+    /// A `clk_divisor` below the user's guide minimum is raised to it: 4 for a single master, 8 with several
+    /// masters (SLAU445I 24.3.7, p. 642).
     #[inline]
     pub fn use_smclk(
         mut self,
@@ -437,10 +435,8 @@ where
     /// Configures this peripheral to use ACLK (UCSSELx = 01b, which is ACLK on these devices:
     /// SLASEC4D Table 6-9, p. 68; SLASEO7C Table 9-8, p. 50; SLASEE4C Table 6-8, p. 49)
     ///
-    /// # Panics
-    ///
-    /// If `clk_divisor` is below the user's guide minimum (SLAU445I 24.3.7, p. 642): 4 for a single master,
-    /// 8 with several masters.
+    /// A `clk_divisor` below the user's guide minimum is raised to it: 4 for a single master, 8 with several
+    /// masters (SLAU445I 24.3.7, p. 642).
     #[inline]
     pub fn use_aclk(
         mut self,
@@ -455,10 +451,8 @@ where
     /// Configures this peripheral to use MODCLK (UCSSELx = 01b, which is MODCLK on the MSP430FR2433:
     /// SLASE59F Table 6-7, p. 46)
     ///
-    /// # Panics
-    ///
-    /// If `clk_divisor` is below the user's guide minimum (SLAU445I 24.3.7, p. 642): 4 for a single master,
-    /// 8 with several masters.
+    /// A `clk_divisor` below the user's guide minimum is raised to it: 4 for a single master, 8 with several
+    /// masters (SLAU445I 24.3.7, p. 642).
     #[inline]
     pub fn use_modclk(mut self, clk_divisor: u16) -> I2cConfig<USCI, ClockSet, ROLE, M> {
         self.set_clock(Ucssel::DeviceSpecific, clk_divisor);
@@ -467,10 +461,8 @@ where
 
     /// Configures this peripheral to use UCLK (UCSSELx = 00b, UCLKI: SLAU445I Table 24-4, p. 649)
     ///
-    /// # Panics
-    ///
-    /// If `clk_divisor` is below the user's guide minimum (SLAU445I 24.3.7, p. 642): 4 for a single master,
-    /// 8 with several masters.
+    /// A `clk_divisor` below the user's guide minimum is raised to it: 4 for a single master, 8 with several
+    /// masters (SLAU445I 24.3.7, p. 642).
     #[inline]
     pub fn use_uclk<Pin>(
         mut self,
