@@ -165,11 +165,10 @@ pub enum ClockLowTimeout {
 /// One of the three additional own addresses of a slave, UCBxI2COA1 to UCBxI2COA3.
 ///
 /// Each own address has its own receive and transmit flags (user's guide, multiple slave addresses:
-/// SLAU445I 24.3.9.1, p. 644).
-/// [`poll()`](I2cRoleSlave::poll), [`read_rx_buf()`](I2cSlave::read_rx_buf) and
-/// [`write_tx_buf()`](I2cSlave::write_tx_buf) only check those of the first one, so serve the others with
-/// [`interrupt_source()`](I2cRoleCommon::interrupt_source) (`Slave1RxBufFull` to `Slave3TxBufEmpty`) and the
-/// `_unchecked` buffer methods.
+/// SLAU445I 24.3.9.1, p. 644). [`poll()`](I2cRoleSlave::poll), [`read_rx_buf()`](I2cSlave::read_rx_buf) and
+/// [`write_tx_buf()`](I2cSlave::write_tx_buf) check those of every own address:
+/// [`received_address()`](I2cRoleSlave::received_address) tells which one the master used, as does
+/// [`interrupt_source()`](I2cRoleCommon::interrupt_source) (`Slave1RxBufFull` to `Slave3TxBufEmpty`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum OwnAddressSlot {
     /// UCBxI2COA1
@@ -967,8 +966,9 @@ mod sealed {
     {
         #[inline]
         fn sl_write_tx_buf(&mut self, byte: u8) -> nb::Result<(), Infallible> {
-            // UCTXIFG0 is the flag of the first own address (SLAU445I 24.3.11.1, p. 645)
-            if !self.usci().ifg_rd().uctxifg0() {
+            // UCTXIFG0 to UCTXIFG3: the flag is that of the own address that was received (SLAU445I
+            // 24.3.11.1, p. 645)
+            if !self.usci().txifg_rd() {
                 return Err(WouldBlock);
             }
             self.usci().uctxbuf_wr(byte);
@@ -976,8 +976,9 @@ mod sealed {
         }
         #[inline]
         fn sl_read_rx_buf(&mut self) -> nb::Result<u8, Infallible> {
-            // UCRXIFG0 is the flag of the first own address (SLAU445I 24.3.11.3, p. 645)
-            if !self.usci().ifg_rd().ucrxifg0() {
+            // UCRXIFG0 to UCRXIFG3: the flag is that of the own address that was received (SLAU445I
+            // 24.3.11.3, p. 645)
+            if !self.usci().rxifg_rd() {
                 return Err(WouldBlock);
             }
             Ok(self.usci().ucrxbuf_rd())
@@ -1087,14 +1088,14 @@ where M: PinMap
     }
     /// Check the I2C bus flags for any events that should be dealt with. Returns `Err(WouldBlock)` if no events have occurred yet, otherwise `Ok(I2cEvent)`.
     fn poll(&mut self) -> nb::Result<I2cEvent, Infallible> {
-        // UCSTPIFG, UCSTTIFG, UCRXIFG0, UCTXIFG0 with UCTR (SLAU445I Table 24-2, p. 646;
-        // SLAU445I Table 24-19, p. 662)
+        // UCSTPIFG, UCSTTIFG, and UCRXIFGx and UCTXIFGx of every own address with UCTR (SLAU445I Table 24-2,
+        // p. 646; SLAU445I Table 24-19, p. 662; SLAU445I 24.3.9.1, p. 644)
         if self.usci().stop_received() {
             self.usci().clear_start_stop_flags();
             return Ok(I2cEvent::Stop);
         }
 
-        match (self.usci().start_received(), self.usci().rxifg0_rd(), self.usci().is_transmitter() & self.usci().txifg0_rd()) {
+        match (self.usci().start_received(), self.usci().rxifg_rd(), self.usci().is_transmitter() & self.usci().txifg_rd()) {
             (true,  true,  false) => {
                 self.usci().clear_start_flag();
                 Ok(I2cEvent::WriteStart)

@@ -328,9 +328,10 @@ pub trait EUsciI2C: Steal {
     fn set_uctr(&self, bit: bool);
     fn set_master(&self);
 
-    // UCTXIFG0 and UCRXIFG0 in UCBxIFG (SLAU445I Table 24-19, p. 663)
-    fn txifg0_rd(&self) -> bool;
-    fn rxifg0_rd(&self) -> bool;
+    // Any of UCTXIFG0 to UCTXIFG3, and any of UCRXIFG0 to UCRXIFG3, in UCBxIFG (SLAU445I Table 24-19, p. 662
+    // to p. 663): a slave gets the flags of the own address it was addressed with (SLAU445I 24.3.9.1, p. 644)
+    fn txifg_rd(&self) -> bool;
+    fn rxifg_rd(&self) -> bool;
 
     //Register read/write functions
 
@@ -973,12 +974,18 @@ macro_rules! eusci_i2c_impl {
                 }
             }
 
-            // UCTXIFG0 and UCRXIFG0 in UCBxIFG (SLAU445I Table 24-19, p. 663)
+            // UCTXIFG0 to UCTXIFG3 and UCRXIFG0 to UCRXIFG3 in UCBxIFG (SLAU445I Table 24-19, p. 662 to p. 663)
             #[inline(always)]
-            fn txifg0_rd(&self) -> bool { self.$ucbxifg().read().uctxifg0().bit() }
+            fn txifg_rd(&self) -> bool {
+                let ifg = self.$ucbxifg().read();
+                ifg.uctxifg0().bit() | ifg.uctxifg1().bit() | ifg.uctxifg2().bit() | ifg.uctxifg3().bit()
+            }
 
             #[inline(always)]
-            fn rxifg0_rd(&self) -> bool { self.$ucbxifg().read().ucrxifg0().bit() }
+            fn rxifg_rd(&self) -> bool {
+                let ifg = self.$ucbxifg().read();
+                ifg.ucrxifg0().bit() | ifg.ucrxifg1().bit() | ifg.ucrxifg2().bit() | ifg.ucrxifg3().bit()
+            }
 
             // UCBxCTLW0 (SLAU445I Table 24-4, p. 649 to p. 650)
             #[inline(always)]
