@@ -396,6 +396,8 @@ where
     /// Report received breaks: a break then reads as [`RecvError::Break`] (UCBRKIE, SLAU445I Table 22-8,
     /// p. 593). In automatic baud-rate mode, the break and synch field are reported that way (SLAU445I
     /// 22.3.4, p. 580: "If the UCBRKIE bit is set, reception of the break/synch sets the UCRXIFG").
+    ///
+    /// Without this a break isn't reported as such, and the character after it is read as any other.
     #[inline]
     pub fn break_interrupts(mut self) -> Self {
         self.break_interrupts = true;
@@ -931,7 +933,11 @@ where
             let overrun_between_reads = usci.statw_rd().ucoe();
 
             // UCBRK, UCFE, UCPE and UCOE in UCAxSTATW (SLAU445I Table 22-12, p. 596)
-            if statw.ucbrk() {
+            // With break interrupts (UCBRKIE = 1) the break itself sets UCRXIFG, and it's what's in UCAxRXBUF
+            // (SLAU445I 22.3.3.2.1, p. 579). Without them UCBRK is set but UCRXIFG isn't, so the flag is still
+            // set when the next character arrives, as in automatic baud-rate mode for the character after
+            // the break and synch field (SLAU445I 22.3.4, p. 580). That character is data: it's returned.
+            if statw.ucbrk() && usci.brkie_rd() {
                 Err(nb::Error::Other(RecvError::Break))
             } else if statw.ucfe() {
                 Err(nb::Error::Other(RecvError::Framing))
@@ -952,8 +958,8 @@ where
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[derive(Clone, Copy, Debug)]
 pub enum RecvError {
-    /// A break was received: all bits low, see [`SerialConfig::break_interrupts`] (UCBRK, SLAU445I
-    /// Table 22-1, p. 582)
+    /// A break was received: all bits low (UCBRK, SLAU445I Table 22-1, p. 582). Only reported with
+    /// [`SerialConfig::break_interrupts`].
     Break,
     /// Framing error (UCFE, SLAU445I Table 22-1, p. 582)
     Framing,

@@ -256,6 +256,9 @@ pub trait EUsciUart: Steal {
     // UCAxSTATW (SLAU445I Table 22-12, p. 596)
     fn statw_rd(&self) -> <Self as EUsciUart>::Statw;
 
+    // UCBRKIE in UCAxCTLW0 (SLAU445I Table 22-8, p. 593)
+    fn brkie_rd(&self) -> bool;
+
     // UCTXIE and UCRXIE in UCAxIE (SLAU445I Table 22-17, p. 600)
     fn txie_set(&self);
     fn txie_clear(&self);
@@ -695,6 +698,10 @@ macro_rules! eusci_uart_impl {
             // UCAxSTATW (SLAU445I Table 22-12, p. 596)
             #[inline(always)]
             fn statw_rd(&self) -> <Self as EUsciUart>::Statw { self.$ucaxstatw().read() }
+
+            // UCBRKIE in UCAxCTLW0 (SLAU445I Table 22-8, p. 593)
+            #[inline(always)]
+            fn brkie_rd(&self) -> bool { self.$ucaxctlw0().read().ucbrkie().bit() }
 
             // UCTXIE and UCRXIE in UCAxIE (SLAU445I Table 22-17, p. 600)
             #[inline(always)]
