@@ -792,28 +792,34 @@ macro_rules! eusci_uart_impl {
             #[inline(always)]
             fn stoe_rd(&self) -> bool { self.$ucaxabctl().read().ucstoe().bit() }
 
-            // UCSTTIE and UCTXCPTIE in UCAxIE (SLAU445I Table 22-17, p. 600)
+            // UCSTTIE and UCTXCPTIE in UCAxIE (SLAU445I Table 22-17, p. 600). The PAC's clear_bits ANDs the
+            // register with the value, so the clear methods pass every bit but the one to clear.
             #[inline(always)]
             fn sttie_set(&self) { unsafe { self.$ucaxie().set_bits(|w| w.bits($crate::hw_traits::eusci::UCSTTIE.into())) }; }
 
             #[inline(always)]
-            fn sttie_clear(&self) { unsafe { self.$ucaxie().clear_bits(|w| w.bits($crate::hw_traits::eusci::UCSTTIE.into())) }; }
+            fn sttie_clear(&self) {
+                unsafe { self.$ucaxie().clear_bits(|w| w.bits((!$crate::hw_traits::eusci::UCSTTIE).into())) };
+            }
 
             #[inline(always)]
             fn txcptie_set(&self) { unsafe { self.$ucaxie().set_bits(|w| w.bits($crate::hw_traits::eusci::UCTXCPTIE.into())) }; }
 
             #[inline(always)]
             fn txcptie_clear(&self) {
-                unsafe { self.$ucaxie().clear_bits(|w| w.bits($crate::hw_traits::eusci::UCTXCPTIE.into())) };
+                unsafe { self.$ucaxie().clear_bits(|w| w.bits((!$crate::hw_traits::eusci::UCTXCPTIE).into())) };
             }
 
-            // UCSTTIFG and UCTXCPTIFG in UCAxIFG (SLAU445I Table 22-18, p. 601)
+            // UCSTTIFG and UCTXCPTIFG in UCAxIFG (SLAU445I Table 22-18, p. 601), which have the bit positions
+            // of UCSTTIE and UCTXCPTIE
             #[inline(always)]
-            fn sttifg_clear(&self) { unsafe { self.$ucaxifg().clear_bits(|w| w.bits($crate::hw_traits::eusci::UCSTTIE.into())) }; }
+            fn sttifg_clear(&self) {
+                unsafe { self.$ucaxifg().clear_bits(|w| w.bits((!$crate::hw_traits::eusci::UCSTTIE).into())) };
+            }
 
             #[inline(always)]
             fn txcptifg_clear(&self) {
-                unsafe { self.$ucaxifg().clear_bits(|w| w.bits($crate::hw_traits::eusci::UCTXCPTIE.into())) };
+                unsafe { self.$ucaxifg().clear_bits(|w| w.bits((!$crate::hw_traits::eusci::UCTXCPTIE).into())) };
             }
 
             // UCAxIFG and UCAxIE (SLAU445I Table 22-18, p. 601; SLAU445I Table 22-17, p. 600)
