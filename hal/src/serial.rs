@@ -892,13 +892,12 @@ where
 
     /// Like reading a character, but also returns whether it's an address character, in the multiprocessor
     /// modes (UCADDR, UCIDLE, SLAU445I Table 22-12, p. 596).
+    ///
+    /// In the idle-line format the flag is set once the line has been idle for 10 bit times (SLAU445I
+    /// 22.3.3.1, p. 577) and cleared when a character is read, so read each character before the line has
+    /// been idle for that long.
     #[inline]
-    pub fn read_with_address_flag(&mut self) -> nb::Result<(u8, bool), RecvError> {
-        let usci = unsafe { USCI::steal() };
-        // The flag is cleared when the character is read, so read it first (SLAU445I Table 22-13, p. 597)
-        let address = usci.statw_rd().ucaddr_ucidle();
-        self.recv().map(|data| (data, address))
-    }
+    pub fn read_with_address_flag(&mut self) -> nb::Result<(u8, bool), RecvError> { self.recv_with_address_flag() }
 
     /// In automatic baud-rate mode: whether a break was longer than 22 bit times (UCBTOE), and whether a
     /// synch field was too long to measure (UCSTOE). See SLAU445I Table 22-15, p. 598; the text in SLAU445I
@@ -920,7 +919,14 @@ where
     }
 
     // Internal recieve function
-    fn recv(&mut self) -> nb::Result<u8, RecvError> {
+    #[inline]
+    fn recv(&mut self) -> nb::Result<u8, RecvError> { self.recv_with_address_flag().map(|(data, _)| data) }
+
+    // The character and its UCADDR/UCIDLE flag. The flag is read from UCAxSTATW together with the error
+    // flags, once UCRXIFG is set and before UCAxRXBUF is read, which clears it (SLAU445I Table 22-12,
+    // p. 596): a character that arrives in between is reported as an overrun.
+    #[inline]
+    fn recv_with_address_flag(&mut self) -> nb::Result<(u8, bool), RecvError> {
         let usci = unsafe { USCI::steal() };
 
         if usci.rxifg_rd() {
@@ -946,7 +952,7 @@ where
             } else if statw.ucoe() || overrun_between_reads {
                 Err(nb::Error::Other(RecvError::Overrun(data)))
             } else {
-                Ok(data)
+                Ok((data, statw.ucaddr_ucidle()))
             }
         } else {
             Err(nb::Error::WouldBlock)
