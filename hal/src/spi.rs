@@ -407,9 +407,11 @@ where
 /// The polarity of the STE pin. The values are those of UCMODEx (SLAU445I Table 23-1, p. 606;
 /// SLAU445I Table 23-3, p. 613; SLAU445I Table 23-12, p. 620).
 pub enum StePolarity {
-    /// This device is enabled when STE is high.
+    /// This device is enabled when STE is high. As the master of
+    /// [`single_slave_bus()`](SpiConfig::single_slave_bus) it's the slave that STE enables when high.
     EnabledWhenHigh = 0b01,
-    /// This device is enabled when STE is low.
+    /// This device is enabled when STE is low. As the master of
+    /// [`single_slave_bus()`](SpiConfig::single_slave_bus) it's the slave that STE enables when low.
     EnabledWhenLow = 0b10,
 }
 

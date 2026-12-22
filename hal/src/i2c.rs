@@ -627,6 +627,10 @@ where
     /// Acknowledge addresses matching through the address mask from software, with
     /// [`I2cRoleSlave::acknowledge_address`], instead of automatically (UCSWACK, SLAU445I 24.3.9.2, p. 644;
     /// SLAU445I Table 24-5, p. 651).
+    ///
+    /// SCL is held low until the address is acknowledged, so a master's write gives no byte before that, and
+    /// [`poll()`](I2cRoleSlave::poll) no event: wait for
+    /// [`is_being_addressed()`](I2cRoleSlave::is_being_addressed) or the start interrupt instead.
     pub fn software_address_ack(mut self) -> Self {
         self.ctlw1.ucswack = true;
         self

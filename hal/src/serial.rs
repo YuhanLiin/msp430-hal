@@ -37,7 +37,7 @@
 //! The [`Tx`] and [`Rx`] structs are used to send and receive bytes via serial. They implement both [`embedded-io`](embedded_io)'s
 //! serial traits (which are buffer-based, blocking), and the single-byte-based non-blocking [`embedded-hal-nb`](embedded_hal_nb::serial) version.
 //!
-//! As the MSP430 has only a single byte buffer (UCAxTXBUF and UCAxRXBUF, SLAU445I 22.4.6, p. 597 and
+//! As the MSP430 has only a single byte buffer (UCAxRXBUF and UCAxTXBUF, SLAU445I 22.4.6, p. 597 and
 //! SLAU445I 22.4.7, p. 597), `embedded-io`'s buffer-based traits can be a bit unwieldy -
 //! [`emb_io::Write::write`](embedded_io::Write::write) and [`emb_io::Read::read`](embedded_io::Read::read) will
 //! always only send or recieve a single byte, despite taking slices as inputs.
@@ -550,7 +550,7 @@ fn calculate_baud_config(clk_freq: u32, bps: NonZeroU32) -> BaudConfig {
         // INT(N / 16) from the N that wasn't limited, and within the 16 bit boundary itself
         let br = (clk_freq / div).min(0xFFFF) as u16;
 
-        // same as n % 16, but more precise
+        // INT(N) mod 16, from the N that wasn't limited
         let brf = ((clk_freq % div) / bps) as u8;
         BaudConfig { ucos16: true, br, brf, brs }
     } else {
@@ -725,7 +725,8 @@ where
 
     /// Enable interrupts when a character has been sent completely (UCTXCPTIE, SLAU445I Table 22-17, p. 600).
     /// Due to erratum USCI42 the flag is set after each character, even while the next one waits in the Tx
-    /// buffer (SLAZ695J USCI42, SLAZ664S USCI42, SLAZ726B USCI42 and SLAZ705H USCI42).
+    /// buffer (SLAZ695J USCI42, SLAZ664S USCI42, SLAZ726B USCI42 and SLAZ705H USCI42). A character that was
+    /// sent before this call has set the flag too, so the interrupt is then requested at once.
     #[inline(always)]
     pub fn enable_tx_complete_interrupts(&mut self) {
         let usci = unsafe { USCI::steal() };
@@ -882,7 +883,8 @@ where
     /// after a break and synch field, while dormant (UCDORM, SLAU445I Table 22-8, p. 594). After receiving
     /// one that's for this device, leave the dormant state to receive the data that follows (SLAU445I
     /// 22.3.3.1, p. 578; SLAU445I 22.3.3.2, p. 579; SLAU445I 22.3.4, p. 580: "user software must reset UCDORM
-    /// to continue receiving data").
+    /// to continue receiving data"). In the plain UART mode nothing is received while dormant (SLAU445I
+    /// 22.3.15.2, p. 591).
     #[inline(always)]
     pub fn set_dormant(&mut self, dormant: bool) {
         let usci = unsafe { USCI::steal() };
@@ -901,7 +903,8 @@ where
     /// In automatic baud-rate mode: whether a break was longer than 22 bit times (UCBTOE), and whether a
     /// synch field was too long to measure (UCSTOE). See SLAU445I Table 22-15, p. 598; the text in SLAU445I
     /// 22.3.4, p. 580 says UCBTOE is set when the break "exceeds 21 bit times". This follows the register
-    /// table, which describes the flag itself.
+    /// table, which describes the flag itself. The user's guide names only an eUSCI reset as clearing them
+    /// (SLAU445I 22.3.1, p. 577).
     #[inline]
     pub fn auto_baud_errors(&self) -> (bool, bool) {
         let usci = unsafe { USCI::steal() };

@@ -73,7 +73,7 @@ fn main() -> ! {
 
     // Configure another as an SPI master to drive the bus.
     let mut spi: Spi<_, DefaultMapping> = SpiConfig::new(periph.e_usci_b1, MODE_0, true)
-        .to_master_using_smclk(&smclk, 800) // 8MHz / 80 = 100kHz
+        .to_master_using_smclk(&smclk, 800) // 8MHz / 800 = 10kHz
         .single_master_bus(miso, mosi, sclk);
 
     critical_section::with(|cs| {
