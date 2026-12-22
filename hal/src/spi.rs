@@ -245,9 +245,16 @@ where
     /// For an SPI bus with a single slave, whose enable signal the eUSCI generates on the STE pin (UCSTEM,
     /// SLAU445I 23.3.3.2, p. 608).
     ///
-    /// The eUSCI asserts STE while it transfers: bytes written as soon as the Tx buffer is free keep it asserted
-    /// (measured on an MSP430FR2476), but it's released whenever the eUSCI runs out of data. Slaves that need
-    /// their enable signal held for a whole transaction need a GPIO pin instead.
+    /// # Warning
+    ///
+    /// The eUSCI *automatically releases* the STE pin whenever it runs out of data. A single multi-byte write
+    /// (e.g. via `SpiBus::write()`) may therefore produce either *one or multiple* STE assertions, depending
+    /// on the SPI speed and CPU timing: only bytes written as soon as the Tx buffer is free keep STE asserted
+    /// (measured on an MSP430FR2476).
+    ///
+    /// It is recommended to use [`single_master_bus()`](Self::single_master_bus) instead if you plan on using
+    /// multi-byte transactions. The same automatic chip select management this mode offers can also be found
+    /// in `embedded_hal::spi::SpiDevice` implementations like `embedded_hal_bus::spi::ExclusiveDevice`.
     pub fn single_slave_bus<MOSI, MISO, SCLK, STE>(
         mut self,
         _miso: MISO,
