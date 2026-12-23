@@ -327,15 +327,10 @@ impl<T: CapCmp<C>, C> CapturePin for Capture<T, C> {
     #[inline]
     fn capture(&mut self) -> nb::Result<Self::Capture, Self::Error> {
         let timer = unsafe { T::steal() };
-        let (cov, ccifg) = timer.cov_ccifg_rd();
-        if ccifg {
+        if timer.ccifg_rd() {
             let ccrn = timer.get_ccrn();
-            timer.cov_ccifg_clr();
-            if cov {
-                Err(nb::Error::Other(OverCapture(ccrn)))
-            } else {
-                Ok(ccrn)
-            }
+            timer.ccifg_clr();
+            read_overcapture::<T, C>(ccrn).map_err(nb::Error::Other)
         } else {
             Err(nb::Error::WouldBlock)
         }
@@ -355,6 +350,22 @@ impl<T: CapCmp<C>, C> Capture<T, C> {
     pub fn disable_interrupts(&mut self) {
         let timer = unsafe { T::steal() };
         timer.ccie_clr();
+    }
+}
+
+/// Check COV after a capture was read and its CCIFG cleared. COV is set by a capture that comes before the
+/// previous one was read (SLAU445I §§13.2.4.1 and 14.2.4.1), so a capture between the read and the clear
+/// doesn't set it, and the clear hides its CCIFG. The capture after it then sets COV, so it's reported as
+/// an overcapture instead of being lost.
+#[inline(always)]
+fn read_overcapture<T: CapCmp<C>, C>(ccrn: u16) -> Result<u16, OverCapture> {
+    let timer = unsafe { T::steal() };
+    let (cov, _) = timer.cov_ccifg_rd();
+    if cov {
+        timer.cov_clr();
+        Err(OverCapture(ccrn))
+    } else {
+        Ok(ccrn)
     }
 }
 
@@ -393,14 +404,7 @@ impl<T: CapCmp<C>, C> InterruptCapture<T, C> {
     #[inline]
     pub fn interrupt_capture(self, _cap: &mut Capture<T, C>) -> Result<u16, OverCapture> {
         let timer = unsafe { T::steal() };
-        let (cov, _) = timer.cov_ccifg_rd();
-        let ccrn = timer.get_ccrn();
-        if cov {
-            timer.cov_ccifg_clr();
-            Err(OverCapture(ccrn))
-        } else {
-            Ok(ccrn)
-        }
+        read_overcapture::<T, C>(timer.get_ccrn())
     }
 }
 
