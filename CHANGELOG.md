@@ -61,6 +61,14 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 - Fixed `Adc::read_count()` returning the result of another pin when it was called for a second pin while the first pin's conversion was still pending.
 - Breaking: `Adc::adc_get_result()` and `Adc::adc_is_busy()` are renamed to `get_result()` and `is_busy()`.
 - Add the `adc_comparator_trigger`, `adc_reference`, `adc_sequence` and `vref_output` examples for the MSP430FR2476.
+- Fixed the capture input pins of TA1 on the MSP430FR2433, which are P1.5 and P1.4, and of TB0 CCR6 on the MSP430FR247x, which is P4.4.
+- Fixed `Capture::capture()` and `InterruptCapture::interrupt_capture()` missing an overcapture when a new capture arrived while they read the previous one. It is now reported as `OverCapture`.
+- Breaking: input A of a capture pin that isn't connected is the new `NoCapturePin`, which can't be selected, instead of `()`: capture pin 0 of TA0 and TA1 on the MSP430FR2433, of TA1 on the MSP430FR247x and the MSP430FR25x2, and of TB2 and TB3 on the MSP430FR2x5x.
+- Add `Capture::interrupt_capture()`, which reads a capture of CCR0 in CCR0's own interrupt handler, where servicing the interrupt has cleared the capture flag that `capture()` checks.
+- Add captures started from software: the `config_capN_software()` methods and `Capture::trigger_capture()`.
+- Add the `capture_frequency` and `capture_software` examples for the MSP430FR2476.
+- Add `CaptureParts2`, for the timers with two capture/compare registers: TA2 and TA3 on the MSP430FR2433. They have no capture pins: they capture from software, and TA3 can capture the CCR0 and CCR1 outputs of TA2 on input B.
+- The MSP430FR2476 `capture` example moved off P1.1, which the LaunchPad's temperature sensor drives, to P3.3, and prints on the backchannel UART. The `capture_intr` example names the pin it uses, P3.3.
 
 ## [v0.8.0] - 2026-08-14
 - Changed name of project from `msp430fr2x5c-hal` to `msp430-hal` to better represent the scope of the project.

@@ -9,6 +9,7 @@ use msp430_hal::{
     clock::{ClockConfig, DcoclkFreqSel, MclkDiv, SmclkDiv},
     fram::Fram,
     gpio::Batch,
+    pin_mapping::DefaultMapping,
     pmm::Pmm,
     prelude::*,
     serial::*,
@@ -17,8 +18,9 @@ use msp430_hal::{
 use nb::block;
 use panic_msp430 as _;
 
-// Connect push button input to P1.1. When button is pressed, putty should print the # of cycles
-// since the last press. Sometimes we get 2 consecutive readings due to lack of debouncing.
+// Connect push button input to P3.3 (J4 pin 35). When button is pressed, putty should print the # of
+// cycles since the last press. Sometimes we get 2 consecutive readings due to lack of debouncing.
+// The output goes to the backchannel UART, with the TXD jumper of J101 on.
 #[entry]
 fn main() -> ! {
     let periph = msp430fr247x::Peripherals::take().unwrap();
@@ -30,7 +32,7 @@ fn main() -> ! {
     let mut p1 = Batch::new(periph.p1)
         .config_pin0(|p| p.to_output())
         .split(&pmm);
-    let p2 = Batch::new(periph.p2).split(&pmm);
+    let p3 = Batch::new(periph.p3).split(&pmm);
 
     let (smclk, aclk, _delay) = ClockConfig::new(periph.cs)
         .mclk_dcoclk(DcoclkFreqSel::_1MHz, MclkDiv::_1)
@@ -38,8 +40,8 @@ fn main() -> ! {
         .aclk_vloclk()
         .freeze(&mut fram);
 
-    let mut tx = SerialConfig::new(
-        periph.e_usci_a1,
+    let mut tx = SerialConfig::<_, _, DefaultMapping>::new(
+        periph.e_usci_a0,
         BitOrder::LsbFirst,
         BitCount::EightBits,
         StopBits::OneStopBit,
@@ -48,10 +50,10 @@ fn main() -> ! {
         9600,
     )
     .use_smclk(&smclk)
-    .tx_only(p2.pin6.to_alternate1());
+    .tx_only(p1.pin4.to_alternate1());
 
-    let captures = CaptureParts3::config(periph.ta0, TimerConfig::aclk(&aclk))
-        .config_cap1_input_A(p1.pin1.to_alternate2())
+    let captures = CaptureParts3::<_, DefaultMapping>::config(periph.ta2, TimerConfig::aclk(&aclk))
+        .config_cap1_input_A(p3.pin3.to_alternate1())
         .config_cap1_trigger(CapTrigger::FallingEdge)
         .commit();
     let mut capture = captures.cap1;

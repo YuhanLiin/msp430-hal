@@ -1,15 +1,19 @@
 //! Capture ports
 //!
-//! Configures the board's TimerB peripherals into capture pins. Each capture pin has a 16-bit
-//! capture register where its timer value is written whenever its capture event is triggered.
+//! Configures the board's Timer_A and Timer_B peripherals into capture pins. Each capture pin has a 16-bit
+//! capture register where its timer value is written whenever its capture event is triggered
+//! (SLAU445I §§13.2.4.1 and 14.2.4.1).
 //!
 //! Due to hardware constraints, the configurations for all capture pins derived from a timer must
-//! be decided before any of them can be used. This differs from `Pwm`, where pins are initialized
+//! be decided before any of them can be used: the capture settings may only change while the timer is
+//! stopped (SLAU445I §§13.2.7 and 14.2.7). This differs from `Pwm`, where pins are initialized
 //! on an individual basis.
+//!
+//! A capture can also be started from software, see [`Capture::trigger_capture`].
 
 use crate::hw_traits::timer_base::{CCRn, Ccis, Cm};
 use crate::pin_mapping::*;
-use crate::timer::{read_tbxiv, CapCmpTimer3, CapCmpTimer7, TimerVector};
+use crate::timer::{read_tbxiv, CapCmpTimer2, CapCmpTimer3, CapCmpTimer7, TimerVector};
 use core::marker::PhantomData;
 
 pub use crate::timer::{
@@ -49,6 +53,10 @@ impl Default for PinConfig {
     }
 }
 
+/// Input A of a capture pin that isn't connected on this device. It has no values, so input A can't be
+/// selected for that capture pin.
+pub enum NoCapturePin {}
+
 /// Extension trait for creating capture pins from timer peripherals
 pub trait CapturePeriph<M: PinMap = DefaultMapping>: TimerPeriph<M> {
     /// GPIO pin that supplies input A for capture pin 0
@@ -68,7 +76,7 @@ pub trait CapturePeriph<M: PinMap = DefaultMapping>: TimerPeriph<M> {
 }
 
 macro_rules! config_fn {
-    (methods $config_sel_b:ident, $config_trigger:ident, $pin:ident) => {
+    (methods $config_sel_b:ident, $config_trigger:ident, $config_sw:ident, $pin:ident) => {
         #[allow(non_snake_case)]
         #[inline(always)]
         /// Configure the capture input select of the capture pin as capture input B
@@ -83,9 +91,17 @@ macro_rules! config_fn {
             self.$pin.trigger = trigger;
             self
         }
+
+        #[inline(always)]
+        /// Configure the capture pin for captures started from software, see [`Capture::trigger_capture`]
+        pub fn $config_sw(mut self) -> Self {
+            self.$pin.select = Ccis::Gnd;
+            self.$pin.trigger = CapTrigger::BothEdges;
+            self
+        }
     };
 
-    ($config_sel_a:ident, $config_sel_b:ident, $config_trigger:ident, $pin:ident, $gpio:ident) => {
+    ($config_sel_a:ident, $config_sel_b:ident, $config_trigger:ident, $config_sw:ident, $pin:ident, $gpio:ident) => {
         #[allow(non_snake_case)]
         #[inline(always)]
         /// Configure the capture input select of the capture pin as capture input A, which
@@ -94,10 +110,10 @@ macro_rules! config_fn {
             self.$pin.select = Ccis::InputA;
             self
         }
-        config_fn!(methods $config_sel_b, $config_trigger, $pin);
+        config_fn!(methods $config_sel_b, $config_trigger, $config_sw, $pin);
     };
 
-    ($config_sel_a:ident, $config_sel_b:ident, $config_trigger:ident, $pin:ident) => {
+    ($config_sel_a:ident, $config_sel_b:ident, $config_trigger:ident, $config_sw:ident, $pin:ident) => {
         #[allow(non_snake_case)]
         #[inline(always)]
         /// Configure the capture input select of the capture pin as capture input A
@@ -105,8 +121,53 @@ macro_rules! config_fn {
             self.$pin.select = Ccis::InputA;
             self
         }
-        config_fn!(methods $config_sel_b, $config_trigger, $pin);
+        config_fn!(methods $config_sel_b, $config_trigger, $config_sw, $pin);
     };
+}
+
+/// Builder object for configuring capture ports derived from timer peripherals with 2
+/// capture-compare registers, as [`CaptureConfig3`] does for 3. See [`CapCmpTimer2`] for the supported
+/// timers.
+pub struct CaptureConfig2<T, M = DefaultMapping>
+where
+    T: CapturePeriph<M> + CapCmpTimer2<M>,
+    M: PinMap,
+{
+    timer: T,
+    config: TimerConfig<T, M>,
+    cap0: PinConfig,
+    cap1: PinConfig,
+}
+
+impl<T, M> CaptureParts2<T, M>
+where
+    T: CapturePeriph<M> + CapCmpTimer2<M>,
+    M: PinMap,
+{
+    /// Create capture configuration
+    pub fn config(timer: T, config: TimerConfig<T, M>) -> CaptureConfig2<T, M> {
+        CaptureConfig2 { timer, config, cap0: PinConfig::default(), cap1: PinConfig::default() }
+    }
+}
+
+impl<T, M> CaptureConfig2<T, M>
+where
+    T: CapturePeriph<M> + CapCmpTimer2<M>,
+    M: PinMap,
+{
+    config_fn!(config_cap0_input_A, config_cap0_input_B, config_cap0_trigger, config_cap0_software, cap0, Gpio0);
+    config_fn!(config_cap1_input_A, config_cap1_input_B, config_cap1_trigger, config_cap1_software, cap1, Gpio1);
+
+    /// Writes all previously configured timer and capture settings into peripheral registers
+    pub fn commit(self) -> CaptureParts2<T, M> {
+        let timer = self.timer;
+        self.config.write_regs(&timer);
+        CCRn::<CCR0>::config_cap_mode(&timer, self.cap0.trigger.into(), self.cap0.select);
+        CCRn::<CCR1>::config_cap_mode(&timer, self.cap1.trigger.into(), self.cap1.select);
+        timer.continuous();
+
+        CaptureParts2 { cap0: Capture::new(), cap1: Capture::new(), tbxiv: TBxIV(PhantomData, PhantomData) }
+    }
 }
 
 /// Builder object for configuring capture ports derived from timer peripherals with 3
@@ -150,9 +211,9 @@ where
     T: CapturePeriph<M> + CapCmpTimer3<M>,
     M: PinMap,
 {
-    config_fn!(config_cap0_input_A, config_cap0_input_B, config_cap0_trigger, cap0, Gpio0);
-    config_fn!(config_cap1_input_A, config_cap1_input_B, config_cap1_trigger, cap1, Gpio1);
-    config_fn!(config_cap2_input_A, config_cap2_input_B, config_cap2_trigger, cap2, Gpio2);
+    config_fn!(config_cap0_input_A, config_cap0_input_B, config_cap0_trigger, config_cap0_software, cap0, Gpio0);
+    config_fn!(config_cap1_input_A, config_cap1_input_B, config_cap1_trigger, config_cap1_software, cap1, Gpio1);
+    config_fn!(config_cap2_input_A, config_cap2_input_B, config_cap2_trigger, config_cap2_software, cap2, Gpio2);
 
     /// Writes all previously configured timer and capture settings into peripheral registers
     pub fn commit(self) -> CaptureParts3<T, M> {
@@ -221,13 +282,13 @@ where
     T: CapturePeriph<M> + CapCmpTimer7<M>,
     M: PinMap,
 {
-    config_fn!(config_cap0_input_A, config_cap0_input_B, config_cap0_trigger, cap0, Gpio0);
-    config_fn!(config_cap1_input_A, config_cap1_input_B, config_cap1_trigger, cap1, Gpio1);
-    config_fn!(config_cap2_input_A, config_cap2_input_B, config_cap2_trigger, cap2, Gpio2);
-    config_fn!(config_cap3_input_A, config_cap3_input_B, config_cap3_trigger, cap3, Gpio3);
-    config_fn!(config_cap4_input_A, config_cap4_input_B, config_cap4_trigger, cap4, Gpio4);
-    config_fn!(config_cap5_input_A, config_cap5_input_B, config_cap5_trigger, cap5, Gpio5);
-    config_fn!(config_cap6_input_A, config_cap6_input_B, config_cap6_trigger, cap6, Gpio6);
+    config_fn!(config_cap0_input_A, config_cap0_input_B, config_cap0_trigger, config_cap0_software, cap0, Gpio0);
+    config_fn!(config_cap1_input_A, config_cap1_input_B, config_cap1_trigger, config_cap1_software, cap1, Gpio1);
+    config_fn!(config_cap2_input_A, config_cap2_input_B, config_cap2_trigger, config_cap2_software, cap2, Gpio2);
+    config_fn!(config_cap3_input_A, config_cap3_input_B, config_cap3_trigger, config_cap3_software, cap3, Gpio3);
+    config_fn!(config_cap4_input_A, config_cap4_input_B, config_cap4_trigger, config_cap4_software, cap4, Gpio4);
+    config_fn!(config_cap5_input_A, config_cap5_input_B, config_cap5_trigger, config_cap5_software, cap5, Gpio5);
+    config_fn!(config_cap6_input_A, config_cap6_input_B, config_cap6_trigger, config_cap6_software, cap6, Gpio6);
 
     /// Writes all previously configured timer and capture settings into peripheral registers
     pub fn commit(self) -> CaptureParts7<T, M> {
@@ -253,6 +314,20 @@ where
             tbxiv: TBxIV(PhantomData, PhantomData),
         }
     }
+}
+
+/// Collection of capture pins derived from timer peripheral with 2 capture-compare registers
+pub struct CaptureParts2<T, M = DefaultMapping>
+where
+    T: CapCmpTimer2<M>,
+    M: PinMap,
+{
+    /// Capture pin 0 (derived from capture-compare register 0)
+    pub cap0: Capture<T, CCR0>,
+    /// Capture pin 1 (derived from capture-compare register 1)
+    pub cap1: Capture<T, CCR1>,
+    /// Interrupt vector register
+    pub tbxiv: TBxIV<T, M>,
 }
 
 /// Collection of capture pins derived from timer peripheral with 3 capture-compare registers
@@ -327,15 +402,10 @@ impl<T: CapCmp<C>, C> CapturePin for Capture<T, C> {
     #[inline]
     fn capture(&mut self) -> nb::Result<Self::Capture, Self::Error> {
         let timer = unsafe { T::steal() };
-        let (cov, ccifg) = timer.cov_ccifg_rd();
-        if ccifg {
+        if timer.ccifg_rd() {
             let ccrn = timer.get_ccrn();
-            timer.cov_ccifg_clr();
-            if cov {
-                Err(nb::Error::Other(OverCapture(ccrn)))
-            } else {
-                Ok(ccrn)
-            }
+            timer.ccifg_clr();
+            read_overcapture::<T, C>(ccrn).map_err(nb::Error::Other)
         } else {
             Err(nb::Error::WouldBlock)
         }
@@ -356,13 +426,52 @@ impl<T: CapCmp<C>, C> Capture<T, C> {
         let timer = unsafe { T::steal() };
         timer.ccie_clr();
     }
+
+    #[inline]
+    /// Start a capture from software, on a capture pin set up with its `config_capN_software()` method: this
+    /// switches the capture input between GND and VCC (SLAU445I §§13.2.4.1.1 and 14.2.4.1.1). The capture
+    /// records the timer count at the next timer clock edge; read it with [`capture()`](CapturePin::capture).
+    /// On a capture pin that captures from input A or B, this does nothing.
+    pub fn trigger_capture(&mut self) {
+        let timer = unsafe { T::steal() };
+        timer.toggle_ccis_low_bit();
+    }
+}
+
+/// Check COV after a capture was read and its CCIFG cleared. COV is set by a capture that comes before the
+/// previous one was read (SLAU445I §§13.2.4.1 and 14.2.4.1), so a capture between the read and the clear
+/// doesn't set it, and the clear hides its CCIFG. The capture after it then sets COV, so it's reported as
+/// an overcapture instead of being lost.
+#[inline(always)]
+fn read_overcapture<T: CapCmp<C>, C>(ccrn: u16) -> Result<u16, OverCapture> {
+    let timer = unsafe { T::steal() };
+    let (cov, _) = timer.cov_ccifg_rd();
+    if cov {
+        timer.cov_clr();
+        Err(OverCapture(ccrn))
+    } else {
+        Ok(ccrn)
+    }
+}
+
+impl<T: CapCmp<CCR0>> Capture<T, CCR0> {
+    /// Read the capture from CCR0's own interrupt handler.
+    ///
+    /// CCR0 has its own interrupt vector, and servicing it clears the capture flag (SLAU445I §§13.2.6.1
+    /// and 14.2.6.1), so `capture()` finds nothing there. Only call this from the CCR0 interrupt handler:
+    /// anywhere else it returns the last capture again.
+    #[inline]
+    pub fn interrupt_capture(&mut self) -> Result<u16, OverCapture> {
+        let timer = unsafe { T::steal() };
+        read_overcapture::<T, CCR0>(timer.get_ccrn())
+    }
 }
 
 /// Error returned when the previous capture was overwritten before being read
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct OverCapture(pub u16);
 
-/// Capture TBIV interrupt vector
+/// Capture TBIV interrupt vector. CCR0 has its own interrupt vector, see [`Capture::interrupt_capture`].
 pub enum CaptureVector<T> {
     /// No pending interrupt
     NoInterrupt,
@@ -393,14 +502,7 @@ impl<T: CapCmp<C>, C> InterruptCapture<T, C> {
     #[inline]
     pub fn interrupt_capture(self, _cap: &mut Capture<T, C>) -> Result<u16, OverCapture> {
         let timer = unsafe { T::steal() };
-        let (cov, _) = timer.cov_ccifg_rd();
-        let ccrn = timer.get_ccrn();
-        if cov {
-            timer.cov_ccifg_clr();
-            Err(OverCapture(ccrn))
-        } else {
-            Ok(ccrn)
-        }
+        read_overcapture::<T, C>(timer.get_ccrn())
     }
 }
 

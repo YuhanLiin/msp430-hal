@@ -143,7 +143,7 @@ pub const BAK_MEM_SIZE: usize = 32;
 
 /* Capture */
 mod capture {
-    use crate::{capture::CapturePeriph, gpio::*, pac::*};
+    use crate::{capture::{CapturePeriph, NoCapturePin}, gpio::*, pac::*};
 
     impl CapturePeriph for Tb0 {
         type Gpio0 = ();
@@ -165,8 +165,9 @@ mod capture {
         type Gpio6 = ();
     }
 
+    // TB2.CCI0A and TB3.CCI0A are not used (SLASEC4D Table 6-18, p. 74; SLASEC4D Table 6-19, p. 75)
     impl CapturePeriph for Tb2 {
-        type Gpio0 = ();
+        type Gpio0 = NoCapturePin;
         type Gpio1 = Pin<P5, Pin0, Alternate1<Input<Floating>>>;
         type Gpio2 = Pin<P5, Pin1, Alternate1<Input<Floating>>>;
         type Gpio3 = ();
@@ -176,7 +177,7 @@ mod capture {
     }
 
     impl CapturePeriph for Tb3 {
-        type Gpio0 = ();
+        type Gpio0 = NoCapturePin;
         type Gpio1 = Pin<P6, Pin0, Alternate1<Input<Floating>>>;
         type Gpio2 = Pin<P6, Pin1, Alternate1<Input<Floating>>>;
         type Gpio3 = Pin<P6, Pin2, Alternate1<Input<Floating>>>;
