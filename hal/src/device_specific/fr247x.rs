@@ -207,6 +207,7 @@ mod capture {
         type Gpio6 = ();
     }
 
+    // TB0.CCI6A is P4.4 (SLASEO7C Table 9-26, p. 68)
     impl CapturePeriph for Tb0 {
         type Gpio0 = Pin<P6, Pin2, Alternate1<Input<Floating>>>;
         type Gpio1 = Pin<P4, Pin7, Alternate2<Input<Floating>>>;
@@ -214,7 +215,7 @@ mod capture {
         type Gpio3 = Pin<P5, Pin1, Alternate2<Input<Floating>>>;
         type Gpio4 = Pin<P5, Pin2, Alternate2<Input<Floating>>>;
         type Gpio5 = Pin<P4, Pin3, Alternate2<Input<Floating>>>;
-        type Gpio6 = Pin<P4, Pin6, Alternate2<Input<Floating>>>;
+        type Gpio6 = Pin<P4, Pin4, Alternate2<Input<Floating>>>;
     }
 }
 

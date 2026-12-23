@@ -107,10 +107,11 @@ mod capture {
         type Gpio6 = ();
     }
 
+    // TA1.CCI1A on P1.5 and TA1.CCI2A on P1.4 (SLASE59F Table 6-12, p. 51)
     impl CapturePeriph for Timer1A3 {
         type Gpio0 = ();
-        type Gpio1 = Pin<P2, Pin5, Alternate2<Input<Floating>>>;
-        type Gpio2 = Pin<P2, Pin4, Alternate2<Input<Floating>>>;
+        type Gpio1 = Pin<P1, Pin5, Alternate2<Input<Floating>>>;
+        type Gpio2 = Pin<P1, Pin4, Alternate2<Input<Floating>>>;
         type Gpio3 = ();
         type Gpio4 = ();
         type Gpio5 = ();

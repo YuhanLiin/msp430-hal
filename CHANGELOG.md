@@ -61,6 +61,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 - Fixed `Adc::read_count()` returning the result of another pin when it was called for a second pin while the first pin's conversion was still pending.
 - Breaking: `Adc::adc_get_result()` and `Adc::adc_is_busy()` are renamed to `get_result()` and `is_busy()`.
 - Add the `adc_comparator_trigger`, `adc_reference`, `adc_sequence` and `vref_output` examples for the MSP430FR2476.
+- Fixed the capture input pins of TA1 on the MSP430FR2433, which are P1.5 and P1.4, and of TB0 CCR6 on the MSP430FR247x, which is P4.4.
 
 ## [v0.8.0] - 2026-08-14
 - Changed name of project from `msp430fr2x5c-hal` to `msp430-hal` to better represent the scope of the project.
