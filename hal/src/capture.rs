@@ -6,6 +6,8 @@
 //! Due to hardware constraints, the configurations for all capture pins derived from a timer must
 //! be decided before any of them can be used. This differs from `Pwm`, where pins are initialized
 //! on an individual basis.
+//!
+//! A capture can also be started from software, see [`Capture::trigger_capture`].
 
 use crate::hw_traits::timer_base::{CCRn, Ccis, Cm};
 use crate::pin_mapping::*;
@@ -72,7 +74,7 @@ pub trait CapturePeriph<M: PinMap = DefaultMapping>: TimerPeriph<M> {
 }
 
 macro_rules! config_fn {
-    (methods $config_sel_b:ident, $config_trigger:ident, $pin:ident) => {
+    (methods $config_sel_b:ident, $config_trigger:ident, $config_sw:ident, $pin:ident) => {
         #[allow(non_snake_case)]
         #[inline(always)]
         /// Configure the capture input select of the capture pin as capture input B
@@ -87,9 +89,17 @@ macro_rules! config_fn {
             self.$pin.trigger = trigger;
             self
         }
+
+        #[inline(always)]
+        /// Configure the capture pin for captures started from software, see [`Capture::trigger_capture`]
+        pub fn $config_sw(mut self) -> Self {
+            self.$pin.select = Ccis::Gnd;
+            self.$pin.trigger = CapTrigger::BothEdges;
+            self
+        }
     };
 
-    ($config_sel_a:ident, $config_sel_b:ident, $config_trigger:ident, $pin:ident, $gpio:ident) => {
+    ($config_sel_a:ident, $config_sel_b:ident, $config_trigger:ident, $config_sw:ident, $pin:ident, $gpio:ident) => {
         #[allow(non_snake_case)]
         #[inline(always)]
         /// Configure the capture input select of the capture pin as capture input A, which
@@ -98,10 +108,10 @@ macro_rules! config_fn {
             self.$pin.select = Ccis::InputA;
             self
         }
-        config_fn!(methods $config_sel_b, $config_trigger, $pin);
+        config_fn!(methods $config_sel_b, $config_trigger, $config_sw, $pin);
     };
 
-    ($config_sel_a:ident, $config_sel_b:ident, $config_trigger:ident, $pin:ident) => {
+    ($config_sel_a:ident, $config_sel_b:ident, $config_trigger:ident, $config_sw:ident, $pin:ident) => {
         #[allow(non_snake_case)]
         #[inline(always)]
         /// Configure the capture input select of the capture pin as capture input A
@@ -109,7 +119,7 @@ macro_rules! config_fn {
             self.$pin.select = Ccis::InputA;
             self
         }
-        config_fn!(methods $config_sel_b, $config_trigger, $pin);
+        config_fn!(methods $config_sel_b, $config_trigger, $config_sw, $pin);
     };
 }
 
@@ -154,9 +164,9 @@ where
     T: CapturePeriph<M> + CapCmpTimer3<M>,
     M: PinMap,
 {
-    config_fn!(config_cap0_input_A, config_cap0_input_B, config_cap0_trigger, cap0, Gpio0);
-    config_fn!(config_cap1_input_A, config_cap1_input_B, config_cap1_trigger, cap1, Gpio1);
-    config_fn!(config_cap2_input_A, config_cap2_input_B, config_cap2_trigger, cap2, Gpio2);
+    config_fn!(config_cap0_input_A, config_cap0_input_B, config_cap0_trigger, config_cap0_software, cap0, Gpio0);
+    config_fn!(config_cap1_input_A, config_cap1_input_B, config_cap1_trigger, config_cap1_software, cap1, Gpio1);
+    config_fn!(config_cap2_input_A, config_cap2_input_B, config_cap2_trigger, config_cap2_software, cap2, Gpio2);
 
     /// Writes all previously configured timer and capture settings into peripheral registers
     pub fn commit(self) -> CaptureParts3<T, M> {
@@ -225,13 +235,13 @@ where
     T: CapturePeriph<M> + CapCmpTimer7<M>,
     M: PinMap,
 {
-    config_fn!(config_cap0_input_A, config_cap0_input_B, config_cap0_trigger, cap0, Gpio0);
-    config_fn!(config_cap1_input_A, config_cap1_input_B, config_cap1_trigger, cap1, Gpio1);
-    config_fn!(config_cap2_input_A, config_cap2_input_B, config_cap2_trigger, cap2, Gpio2);
-    config_fn!(config_cap3_input_A, config_cap3_input_B, config_cap3_trigger, cap3, Gpio3);
-    config_fn!(config_cap4_input_A, config_cap4_input_B, config_cap4_trigger, cap4, Gpio4);
-    config_fn!(config_cap5_input_A, config_cap5_input_B, config_cap5_trigger, cap5, Gpio5);
-    config_fn!(config_cap6_input_A, config_cap6_input_B, config_cap6_trigger, cap6, Gpio6);
+    config_fn!(config_cap0_input_A, config_cap0_input_B, config_cap0_trigger, config_cap0_software, cap0, Gpio0);
+    config_fn!(config_cap1_input_A, config_cap1_input_B, config_cap1_trigger, config_cap1_software, cap1, Gpio1);
+    config_fn!(config_cap2_input_A, config_cap2_input_B, config_cap2_trigger, config_cap2_software, cap2, Gpio2);
+    config_fn!(config_cap3_input_A, config_cap3_input_B, config_cap3_trigger, config_cap3_software, cap3, Gpio3);
+    config_fn!(config_cap4_input_A, config_cap4_input_B, config_cap4_trigger, config_cap4_software, cap4, Gpio4);
+    config_fn!(config_cap5_input_A, config_cap5_input_B, config_cap5_trigger, config_cap5_software, cap5, Gpio5);
+    config_fn!(config_cap6_input_A, config_cap6_input_B, config_cap6_trigger, config_cap6_software, cap6, Gpio6);
 
     /// Writes all previously configured timer and capture settings into peripheral registers
     pub fn commit(self) -> CaptureParts7<T, M> {
@@ -354,6 +364,16 @@ impl<T: CapCmp<C>, C> Capture<T, C> {
     pub fn disable_interrupts(&mut self) {
         let timer = unsafe { T::steal() };
         timer.ccie_clr();
+    }
+
+    #[inline]
+    /// Start a capture from software, on a capture pin set up with its `config_capN_software()` method: this
+    /// switches the capture input between GND and VCC (SLAU445I §§13.2.4.1.1 and 14.2.4.1.1). The capture
+    /// records the timer count at the next timer clock edge; read it with [`capture()`](CapturePin::capture).
+    /// On a capture pin that captures from input A or B, this does nothing.
+    pub fn trigger_capture(&mut self) {
+        let timer = unsafe { T::steal() };
+        timer.toggle_ccis_low_bit();
     }
 }
 

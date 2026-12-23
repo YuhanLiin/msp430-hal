@@ -155,7 +155,8 @@ pub trait CCRn<C>: Steal {
     /// Switch between an output mode and its inverse by changing only the top OUTMOD bit.
     /// This avoids passing through mode 0 (SLAU445I §§13.2.5.1.3 and 14.2.5.1.3).
     fn set_outmod_high_bit(&self, set: bool);
-    /// Switch the capture input between GND and VCC to trigger a software capture.
+    /// Switch the capture input between GND and VCC to trigger a software capture. Does nothing on input A
+    /// or B, where it would select the other input instead.
     fn toggle_ccis_low_bit(&self);
 }
 
@@ -274,8 +275,10 @@ macro_rules! ccrn_impl {
 
             #[inline(always)]
             fn toggle_ccis_low_bit(&self) {
-                // CCIS occupies bits 13:12.
-                self.$tbxcctln().modify(|r, w| unsafe { w.bits(r.bits() ^ (1 << 12)) });
+                // CCIS occupies bits 13:12: 10b is GND and 11b is VCC.
+                if self.$tbxcctln().read().bits() & (1 << 13) != 0 {
+                    self.$tbxcctln().modify(|r, w| unsafe { w.bits(r.bits() ^ (1 << 12)) });
+                }
             }
         }
     };
