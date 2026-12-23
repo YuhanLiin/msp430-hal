@@ -394,13 +394,12 @@ mod timer {
     use crate::{
         gpio::*,
         hw_traits::{timer_a::*, Steal},
-        pac::{self, *},
+        pac::*,
         timer::*,
     };
 
     timer_a_impl!(
         Timer0A3,
-        ta0,
         ta0ctl,
         ta0ex0,
         ta0iv,
@@ -417,7 +416,6 @@ mod timer {
 
     timer_a_impl!(
         Timer1A3,
-        ta1,
         ta1ctl,
         ta1ex0,
         ta1iv,
@@ -434,7 +432,6 @@ mod timer {
 
     timer_a_impl!(
         Timer2A2,
-        ta2,
         ta2ctl,
         ta2ex0,
         ta2iv,
@@ -450,7 +447,6 @@ mod timer {
 
     timer_a_impl!(
         Timer3A2,
-        ta3,
         ta3ctl,
         ta3ex0,
         ta3iv,
@@ -473,4 +469,18 @@ mod timer {
         type Tbxclk = Pin<P1, Pin6, Alternate2<Input<Floating>>>;
     }
     impl CapCmpTimer3 for Timer1A3 {}
+
+    // TA2 and TA3 are internal only: no clock, PWM, or capture pins (SLASE59F §6.10.8).
+    impl TimerPeriph for Timer2A2 {
+        type Tbxclk = NoTbxclkPin;
+    }
+    impl CapCmpTimer2 for Timer2A2 {}
+
+    impl TimerPeriph for Timer3A2 {
+        type Tbxclk = NoTbxclkPin;
+    }
+    impl CapCmpTimer2 for Timer3A2 {}
+
+    // Unlike the family guide's clock diagram, the device datasheet lists no INCLK connections
+    // (SLASE59F Tables 6-11 to 6-14), so VLOCLK and cascading aren't exposed here.
 }

@@ -496,11 +496,8 @@ mod timer {
         timer::*,
     };
 
-    // Timer0_A3 and Timer1_A3 (SLASEE4C 6.10.8, p. 54); registers: SLASEE4C Table 6-30, p. 66 and
-    // SLASEE4C Table 6-31, p. 66; SLAU445I 13.3, p. 383
     timer_a_impl!(
         Ta0,
-        ta0,
         ta0ctl,
         ta0ex0,
         ta0iv,
@@ -517,7 +514,6 @@ mod timer {
 
     timer_a_impl!(
         Ta1,
-        ta1,
         ta1ctl,
         ta1ex0,
         ta1iv,
@@ -533,14 +529,17 @@ mod timer {
     );
 
     impl TimerPeriph for Ta0 {
-        // TA0CLK on P1.6 (SLASEE4C Table 6-15, p. 58)
         type Tbxclk = Pin<P1, Pin6, Alternate2<Input<Floating>>>;
     }
     impl CapCmpTimer3 for Ta0 {}
 
     impl TimerPeriph for Ta1 {
-        // TA1CLK on P2.4 (SLASEE4C Table 6-16, p. 60)
         type Tbxclk = Pin<P2, Pin4, Alternate1<Input<Floating>>>;
     }
     impl CapCmpTimer3 for Ta1 {}
+
+    impl VloclkTimer for Ta0 {}
+    impl CascadedTimer for Ta1 {
+        type Source = Ta0;
+    }
 }

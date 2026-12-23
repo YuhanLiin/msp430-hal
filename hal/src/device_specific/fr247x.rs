@@ -913,7 +913,6 @@ mod timer {
 
     timer_a_impl!(
         Ta0,
-        ta0,
         ta0ctl,
         ta0ex0,
         ta0iv,
@@ -930,7 +929,6 @@ mod timer {
 
     timer_a_impl!(
         Ta1,
-        ta1,
         ta1ctl,
         ta1ex0,
         ta1iv,
@@ -947,7 +945,6 @@ mod timer {
 
     timer_a_impl!(
         Ta2,
-        ta2,
         ta2ctl,
         ta2ex0,
         ta2iv,
@@ -964,7 +961,6 @@ mod timer {
 
     timer_a_impl!(
         Ta3,
-        ta3,
         ta3ctl,
         ta3ex0,
         ta3iv,
@@ -981,7 +977,6 @@ mod timer {
 
     timer_b_impl!(
         Tb0,
-        tb0,
         tb0ctl,
         tb0ex0,
         tb0iv,
@@ -1010,12 +1005,13 @@ mod timer {
     }
     impl CapCmpTimer3 for Ta1 {}
 
+    // TA2 and TA3 have default and remapped clock pins (SLASEO7C Table 9-16).
     impl TimerPeriph<DefaultMapping> for Ta2 {
         type Tbxclk = Pin<P3, Pin4, Alternate1<Input<Floating>>>;
 
         fn configure_pin_mapping() {
             let sys = unsafe { crate::_pac::Sys::steal() };
-            sys.syscfg3().write(|w| w.ta2rmp().clear_bit());
+            unsafe { sys.syscfg3().clear_bits(|w| w.ta2rmp().clear_bit()) };
         }
     }
     impl TimerPeriph<RemappedMapping> for Ta2 {
@@ -1023,7 +1019,7 @@ mod timer {
 
         fn configure_pin_mapping() {
             let sys = unsafe { crate::_pac::Sys::steal() };
-            sys.syscfg3().write(|w| w.ta2rmp().set_bit());
+            unsafe { sys.syscfg3().set_bits(|w| w.ta2rmp().set_bit()) };
         }
     }
     impl CapCmpTimer3<DefaultMapping> for Ta2 {}
@@ -1034,7 +1030,7 @@ mod timer {
 
         fn configure_pin_mapping() {
             let sys = unsafe { crate::_pac::Sys::steal() };
-            sys.syscfg3().write(|w| w.ta3rmp().clear_bit());
+            unsafe { sys.syscfg3().clear_bits(|w| w.ta3rmp().clear_bit()) };
         }
     }
     impl TimerPeriph<RemappedMapping> for Ta3 {
@@ -1042,7 +1038,7 @@ mod timer {
 
         fn configure_pin_mapping() {
             let sys = unsafe { crate::_pac::Sys::steal() };
-            sys.syscfg3().write(|w| w.ta3rmp().set_bit());
+            unsafe { sys.syscfg3().set_bits(|w| w.ta3rmp().set_bit()) };
         }
     }
     impl CapCmpTimer3<DefaultMapping> for Ta3 {}
@@ -1052,4 +1048,18 @@ mod timer {
         type Tbxclk = Pin<P6, Pin1, Alternate1<Input<Floating>>>;
     }
     impl CapCmpTimer7 for Tb0 {}
+
+    impl VloclkTimer for Ta0 {}
+    impl VloclkTimer for Ta2 {}
+    impl CascadedTimer for Ta1 {
+        type Source = Ta0;
+    }
+    impl CascadedTimer for Ta3 {
+        type Source = Ta2;
+    }
+
+    // Follow SLASEO7C Table 9-17: TB0TRGSEL = 0 selects eCOMP0, 1 selects TB0TRG.
+    // Figure 9-3 shows those inputs reversed.
+    high_impedance_timer_impl!(Tb0, tb0trgsel);
+    impl<PULL> HighImpedancePin<Tb0> for Pin<P3, Pin5, Alternate2<Input<PULL>>> {}
 }

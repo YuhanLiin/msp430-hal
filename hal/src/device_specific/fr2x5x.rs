@@ -730,7 +730,6 @@ mod timer {
 
     timer_b_impl!(
         Tb0,
-        tb0,
         tb0ctl,
         tb0ex0,
         tb0iv,
@@ -747,7 +746,6 @@ mod timer {
 
     timer_b_impl!(
         Tb1,
-        tb1,
         tb1ctl,
         tb1ex0,
         tb1iv,
@@ -764,7 +762,6 @@ mod timer {
 
     timer_b_impl!(
         Tb2,
-        tb2,
         tb2ctl,
         tb2ex0,
         tb2iv,
@@ -781,7 +778,6 @@ mod timer {
 
     timer_b_impl!(
         Tb3,
-        tb3,
         tb3ctl,
         tb3ex0,
         tb3iv,
@@ -811,6 +807,7 @@ mod timer {
     impl CapCmpTimer3 for Tb1 {}
 
     impl TimerPeriph for Tb2 {
+        // TB2CLK is P5.2 (SLASEC4D Table 6-67), not P2.7 as listed in Table 6-18.
         type Tbxclk = Pin<P5, Pin2, Alternate1<Input<Floating>>>;
     }
     impl CapCmpTimer3 for Tb2 {}
@@ -819,4 +816,21 @@ mod timer {
         type Tbxclk = Pin<P6, Pin6, Alternate1<Input<Floating>>>;
     }
     impl CapCmpTimer7 for Tb3 {}
+
+    // INCLK is unconnected on TB0. On TB2 and TB3 it counts falling edges of TBxCLK
+    // because the input is inverted (SLASEC4D Tables 6-18 and 6-19).
+    impl CascadedTimer for Tb1 {
+        type Source = Tb0;
+    }
+
+    // The PAC doesn't name the TBxTRGSEL fields, so use the SYSCFG2 bit numbers
+    // from SLAU445I Table 1-26.
+    high_impedance_timer_impl!(Tb0, bit 15);
+    high_impedance_timer_impl!(Tb1, bit 14);
+    high_impedance_timer_impl!(Tb2, bit 13);
+    high_impedance_timer_impl!(Tb3, bit 12);
+    // TB3 has no external trigger pin (SLASEC4D Table 6-20).
+    impl<PULL> HighImpedancePin<Tb0> for Pin<P1, Pin2, Alternate2<Input<PULL>>> {}
+    impl<PULL> HighImpedancePin<Tb1> for Pin<P2, Pin3, Alternate1<Input<PULL>>> {}
+    impl<PULL> HighImpedancePin<Tb2> for Pin<P5, Pin3, Alternate1<Input<PULL>>> {}
 }
