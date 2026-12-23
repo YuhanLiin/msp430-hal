@@ -11,7 +11,7 @@
 
 use crate::hw_traits::timer_base::{CCRn, Ccis, Cm};
 use crate::pin_mapping::*;
-use crate::timer::{read_tbxiv, CapCmpTimer3, CapCmpTimer7, TimerVector};
+use crate::timer::{read_tbxiv, CapCmpTimer2, CapCmpTimer3, CapCmpTimer7, TimerVector};
 use core::marker::PhantomData;
 
 pub use crate::timer::{
@@ -121,6 +121,51 @@ macro_rules! config_fn {
         }
         config_fn!(methods $config_sel_b, $config_trigger, $config_sw, $pin);
     };
+}
+
+/// Builder object for configuring capture ports derived from timer peripherals with 2
+/// capture-compare registers, as [`CaptureConfig3`] does for 3. See [`CapCmpTimer2`] for the supported
+/// timers.
+pub struct CaptureConfig2<T, M = DefaultMapping>
+where
+    T: CapturePeriph<M> + CapCmpTimer2<M>,
+    M: PinMap,
+{
+    timer: T,
+    config: TimerConfig<T, M>,
+    cap0: PinConfig,
+    cap1: PinConfig,
+}
+
+impl<T, M> CaptureParts2<T, M>
+where
+    T: CapturePeriph<M> + CapCmpTimer2<M>,
+    M: PinMap,
+{
+    /// Create capture configuration
+    pub fn config(timer: T, config: TimerConfig<T, M>) -> CaptureConfig2<T, M> {
+        CaptureConfig2 { timer, config, cap0: PinConfig::default(), cap1: PinConfig::default() }
+    }
+}
+
+impl<T, M> CaptureConfig2<T, M>
+where
+    T: CapturePeriph<M> + CapCmpTimer2<M>,
+    M: PinMap,
+{
+    config_fn!(config_cap0_input_A, config_cap0_input_B, config_cap0_trigger, config_cap0_software, cap0, Gpio0);
+    config_fn!(config_cap1_input_A, config_cap1_input_B, config_cap1_trigger, config_cap1_software, cap1, Gpio1);
+
+    /// Writes all previously configured timer and capture settings into peripheral registers
+    pub fn commit(self) -> CaptureParts2<T, M> {
+        let timer = self.timer;
+        self.config.write_regs(&timer);
+        CCRn::<CCR0>::config_cap_mode(&timer, self.cap0.trigger.into(), self.cap0.select);
+        CCRn::<CCR1>::config_cap_mode(&timer, self.cap1.trigger.into(), self.cap1.select);
+        timer.continuous();
+
+        CaptureParts2 { cap0: Capture::new(), cap1: Capture::new(), tbxiv: TBxIV(PhantomData, PhantomData) }
+    }
 }
 
 /// Builder object for configuring capture ports derived from timer peripherals with 3
@@ -267,6 +312,20 @@ where
             tbxiv: TBxIV(PhantomData, PhantomData),
         }
     }
+}
+
+/// Collection of capture pins derived from timer peripheral with 2 capture-compare registers
+pub struct CaptureParts2<T, M = DefaultMapping>
+where
+    T: CapCmpTimer2<M>,
+    M: PinMap,
+{
+    /// Capture pin 0 (derived from capture-compare register 0)
+    pub cap0: Capture<T, CCR0>,
+    /// Capture pin 1 (derived from capture-compare register 1)
+    pub cap1: Capture<T, CCR1>,
+    /// Interrupt vector register
+    pub tbxiv: TBxIV<T, M>,
 }
 
 /// Collection of capture pins derived from timer peripheral with 3 capture-compare registers

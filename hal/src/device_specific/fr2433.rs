@@ -118,6 +118,28 @@ mod capture {
         type Gpio5 = ();
         type Gpio6 = ();
     }
+
+    // TA2 and TA3 have no capture pins. Input B of TA3's CCR0 and CCR1 are TA2's CCR0 and CCR1 outputs
+    // (SLASE59F Table 6-13, p. 51; SLASE59F Table 6-14, p. 52).
+    impl CapturePeriph for Timer2A2 {
+        type Gpio0 = NoCapturePin;
+        type Gpio1 = NoCapturePin;
+        type Gpio2 = ();
+        type Gpio3 = ();
+        type Gpio4 = ();
+        type Gpio5 = ();
+        type Gpio6 = ();
+    }
+
+    impl CapturePeriph for Timer3A2 {
+        type Gpio0 = NoCapturePin;
+        type Gpio1 = NoCapturePin;
+        type Gpio2 = ();
+        type Gpio3 = ();
+        type Gpio4 = ();
+        type Gpio5 = ();
+        type Gpio6 = ();
+    }
 }
 
 /* Clocks */
