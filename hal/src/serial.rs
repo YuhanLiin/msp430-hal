@@ -725,11 +725,14 @@ where
 
     /// Enable interrupts when a character has been sent completely (UCTXCPTIE, SLAU445I Table 22-17, p. 600).
     /// Due to erratum USCI42 the flag is set after each character, even while the next one waits in the Tx
-    /// buffer (SLAZ695J USCI42, SLAZ664S USCI42, SLAZ726B USCI42 and SLAZ705H USCI42). A character that was
-    /// sent before this call has set the flag too, so the interrupt is then requested at once.
+    /// buffer (SLAZ695J USCI42, SLAZ664S USCI42, SLAZ726B USCI42 and SLAZ705H USCI42). The flag of a
+    /// character sent before this call is cleared first, so only characters sent after it interrupt.
     #[inline(always)]
     pub fn enable_tx_complete_interrupts(&mut self) {
         let usci = unsafe { USCI::steal() };
+        // Clear an old UCTXCPTIFG, then set UCTXCPTIE (SLAU445I Table 22-18, p. 601; SLAU445I Table 22-17,
+        // p. 600), as `enable_start_bit_interrupts` does for UCSTTIFG
+        usci.txcptifg_clear();
         usci.txcptie_set();
     }
 
