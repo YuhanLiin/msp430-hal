@@ -373,11 +373,24 @@ fn read_overcapture<T: CapCmp<C>, C>(ccrn: u16) -> Result<u16, OverCapture> {
     }
 }
 
+impl<T: CapCmp<CCR0>> Capture<T, CCR0> {
+    /// Read the capture from CCR0's own interrupt handler.
+    ///
+    /// CCR0 has its own interrupt vector, and servicing it clears the capture flag (SLAU445I §§13.2.6.1
+    /// and 14.2.6.1), so `capture()` finds nothing there. Only call this from the CCR0 interrupt handler:
+    /// anywhere else it returns the last capture again.
+    #[inline]
+    pub fn interrupt_capture(&mut self) -> Result<u16, OverCapture> {
+        let timer = unsafe { T::steal() };
+        read_overcapture::<T, CCR0>(timer.get_ccrn())
+    }
+}
+
 /// Error returned when the previous capture was overwritten before being read
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct OverCapture(pub u16);
 
-/// Capture TBIV interrupt vector
+/// Capture TBIV interrupt vector. CCR0 has its own interrupt vector, see [`Capture::interrupt_capture`].
 pub enum CaptureVector<T> {
     /// No pending interrupt
     NoInterrupt,
