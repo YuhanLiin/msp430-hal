@@ -68,6 +68,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 - Add captures started from software: the `config_capN_software()` methods and `Capture::trigger_capture()`.
 - Add the `capture_frequency` and `capture_software` examples for the MSP430FR2476.
 - Add `CaptureParts2`, for the timers with two capture/compare registers: TA2 and TA3 on the MSP430FR2433. They have no capture pins: they capture from software, and TA3 can capture the CCR0 and CCR1 outputs of TA2 on input B.
+- The MSP430FR2476 `capture` example moved off P1.1, which the LaunchPad's temperature sensor drives, to P3.3, and prints on the backchannel UART. The `capture_intr` example names the pin it uses, P3.3.
 
 ## [v0.8.0] - 2026-08-14
 - Changed name of project from `msp430fr2x5c-hal` to `msp430-hal` to better represent the scope of the project.

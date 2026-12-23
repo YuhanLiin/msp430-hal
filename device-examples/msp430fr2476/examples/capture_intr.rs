@@ -27,11 +27,11 @@ static CAPTURE: Mutex<UnsafeCell<Option<Capture<msp430fr247x::Ta2, CCR1>>>> =
     Mutex::new(UnsafeCell::new(None));
 static VECTOR: Mutex<UnsafeCell<Option<TBxIV<msp430fr247x::Ta2, DefaultMapping>>>> =
     Mutex::new(UnsafeCell::new(None));
-static RED_LED: Mutex<UnsafeCell<Option<Pin<P1, Pin0, Output>>>> =
+static LED1: Mutex<UnsafeCell<Option<Pin<P1, Pin0, Output>>>> =
     Mutex::new(UnsafeCell::new(None));
 
-// Connect push button input to P1.6. When button is pressed, red LED should toggle. No debouncing,
-// so sometimes inputs are missed.
+// Connect push button input to P3.3 (J4 pin 35). When button is pressed, LED1 (green) should toggle. No
+// debouncing, so sometimes inputs are missed.
 #[entry]
 fn main() -> ! {
     let Some(periph) = msp430fr247x::Peripherals::take() else { loop {} };
@@ -42,12 +42,10 @@ fn main() -> ! {
     let p1 = Batch::new(periph.p1)
         .config_pin0(|p| p.to_output())
         .split(&pmm);
-    let p3 = Batch::new(periph.p3)
-        .config_pin0(|p| p.to_output())
-        .split(&pmm);
-    let red_led = p1.pin0;
+    let p3 = Batch::new(periph.p3).split(&pmm);
+    let led1 = p1.pin0;
 
-    with(|cs| unsafe { *RED_LED.borrow(cs).get() = Some(red_led) });
+    with(|cs| unsafe { *LED1.borrow(cs).get() = Some(led1) });
 
     let (_smclk, aclk, _delay) = ClockConfig::new(periph.cs)
         .mclk_dcoclk(DcoclkFreqSel::_1MHz, MclkDiv::_1)
@@ -81,7 +79,7 @@ fn TIMER2_A1() {
     with(|cs| {
         let Some(vector) = unsafe { &mut *VECTOR.borrow(cs).get() }.as_mut() else { return; };
         let Some(capture) = unsafe { &mut *CAPTURE.borrow(cs).get() }.as_mut() else { return; };
-        let Some(led) = unsafe { &mut *RED_LED.borrow(cs).get() }.as_mut() else { return; };
+        let Some(led) = unsafe { &mut *LED1.borrow(cs).get() }.as_mut() else { return; };
 
         if let CaptureVector::Capture1(cap) = vector.interrupt_vector() {
             if cap.interrupt_capture(capture).is_ok() {
