@@ -1,10 +1,12 @@
 //! Capture ports
 //!
-//! Configures the board's TimerB peripherals into capture pins. Each capture pin has a 16-bit
-//! capture register where its timer value is written whenever its capture event is triggered.
+//! Configures the board's Timer_A and Timer_B peripherals into capture pins. Each capture pin has a 16-bit
+//! capture register where its timer value is written whenever its capture event is triggered
+//! (SLAU445I §§13.2.4.1 and 14.2.4.1).
 //!
 //! Due to hardware constraints, the configurations for all capture pins derived from a timer must
-//! be decided before any of them can be used. This differs from `Pwm`, where pins are initialized
+//! be decided before any of them can be used: the capture settings may only change while the timer is
+//! stopped (SLAU445I §§13.2.7 and 14.2.7). This differs from `Pwm`, where pins are initialized
 //! on an individual basis.
 //!
 //! A capture can also be started from software, see [`Capture::trigger_capture`].
