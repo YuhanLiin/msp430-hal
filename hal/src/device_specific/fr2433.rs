@@ -94,11 +94,12 @@ mod adc {
 pub const BAK_MEM_SIZE: usize = 32;
 
 /* Capture */
+// CCR0 of TA0 and TA1 is not externally connected (SLASE59F 6.10.8, p. 50)
 mod capture {
-    use crate::{capture::CapturePeriph, gpio::*, pac::*};
+    use crate::{capture::{CapturePeriph, NoCapturePin}, gpio::*, pac::*};
 
     impl CapturePeriph for Timer0A3 {
-        type Gpio0 = ();
+        type Gpio0 = NoCapturePin;
         type Gpio1 = Pin<P1, Pin1, Alternate2<Input<Floating>>>;
         type Gpio2 = Pin<P1, Pin2, Alternate2<Input<Floating>>>;
         type Gpio3 = ();
@@ -109,7 +110,7 @@ mod capture {
 
     // TA1.CCI1A on P1.5 and TA1.CCI2A on P1.4 (SLASE59F Table 6-12, p. 51)
     impl CapturePeriph for Timer1A3 {
-        type Gpio0 = ();
+        type Gpio0 = NoCapturePin;
         type Gpio1 = Pin<P1, Pin5, Alternate2<Input<Floating>>>;
         type Gpio2 = Pin<P1, Pin4, Alternate2<Input<Floating>>>;
         type Gpio3 = ();

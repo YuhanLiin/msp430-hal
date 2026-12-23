@@ -63,6 +63,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 - Add the `adc_comparator_trigger`, `adc_reference`, `adc_sequence` and `vref_output` examples for the MSP430FR2476.
 - Fixed the capture input pins of TA1 on the MSP430FR2433, which are P1.5 and P1.4, and of TB0 CCR6 on the MSP430FR247x, which is P4.4.
 - Fixed `Capture::capture()` and `InterruptCapture::interrupt_capture()` missing an overcapture when a new capture arrived while they read the previous one. It is now reported as `OverCapture`.
+- Breaking: input A of a capture pin that isn't connected is the new `NoCapturePin`, which can't be selected, instead of `()`: capture pin 0 of TA0 and TA1 on the MSP430FR2433, of TA1 on the MSP430FR247x and the MSP430FR25x2, and of TB2 and TB3 on the MSP430FR2x5x.
 
 ## [v0.8.0] - 2026-08-14
 - Changed name of project from `msp430fr2x5c-hal` to `msp430-hal` to better represent the scope of the project.

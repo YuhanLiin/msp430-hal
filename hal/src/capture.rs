@@ -49,6 +49,10 @@ impl Default for PinConfig {
     }
 }
 
+/// Input A of a capture pin that isn't connected on this device. It has no values, so input A can't be
+/// selected for that capture pin.
+pub enum NoCapturePin {}
+
 /// Extension trait for creating capture pins from timer peripherals
 pub trait CapturePeriph<M: PinMap = DefaultMapping>: TimerPeriph<M> {
     /// GPIO pin that supplies input A for capture pin 0

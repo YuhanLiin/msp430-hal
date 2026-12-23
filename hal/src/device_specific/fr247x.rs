@@ -147,7 +147,7 @@ pub const BAK_MEM_SIZE: usize = 32;
 
 /* Capture */
 mod capture {
-    use crate::{capture::CapturePeriph, gpio::*, pac::*, pin_mapping::*};
+    use crate::{capture::{CapturePeriph, NoCapturePin}, gpio::*, pac::*, pin_mapping::*};
 
     impl CapturePeriph for Ta0 {
         type Gpio0 = ();
@@ -159,8 +159,9 @@ mod capture {
         type Gpio6 = ();
     }
 
+    // TA1.CCI0A is not connected (SLASEO7C Table 9-13, p. 56)
     impl CapturePeriph for Ta1 {
-        type Gpio0 = ();
+        type Gpio0 = NoCapturePin;
         type Gpio1 = Pin<P1, Pin5, Alternate2<Input<Floating>>>;
         type Gpio2 = Pin<P1, Pin4, Alternate2<Input<Floating>>>;
         type Gpio3 = ();
